@@ -11,32 +11,32 @@ import (
 // 「目标资产」的域名/IP/URL 与启用中的规则做匹配。供 agent 工具（add_intent、
 // insert_assets）在下发意图 / 插入资产前调用，命中则拒绝。
 
-// AssetInterceptKindLabel 返回 kind 的中文标签，用于给 agent 的说明消息。
+// AssetInterceptKindLabel returns the rule kind label used in agent messages.
 func AssetInterceptKindLabel(kind string) string {
 	switch kind {
 	case "exact_domain":
-		return "域名(全等)"
+		return "domain (exact)"
 	case "exact_ip":
-		return "IP(全等)"
+		return "IP (exact)"
 	case "exact_url":
-		return "URL(全等)"
+		return "URL (exact)"
 	case "fuzzy_domain":
-		return "域名(模糊)"
+		return "domain (fuzzy)"
 	case "fuzzy_ip":
-		return "IP(模糊)"
+		return "IP (fuzzy)"
 	case "fuzzy_url":
-		return "URL(模糊)"
+		return "URL (fuzzy)"
 	case "cidr":
-		return "CIDR 网段"
+		return "CIDR range"
 	}
 	return kind
 }
 
-// Reason 返回一条可读的命中原因，形如：命中资产拦截规则 [域名(模糊): .gov.cn]（备注）。
+// Reason returns a readable match reason, e.g. Matched asset block rule [domain (fuzzy): .gov.cn] (note).
 func (r AssetInterceptRule) Reason() string {
-	s := fmt.Sprintf("命中资产拦截规则 [%s: %s]", AssetInterceptKindLabel(r.Kind), r.Pattern)
+	s := fmt.Sprintf("Matched asset block rule [%s: %s]", AssetInterceptKindLabel(r.Kind), r.Pattern)
 	if note := strings.TrimSpace(r.Note); note != "" {
-		s += "（" + note + "）"
+		s += " (" + note + ")"
 	}
 	return s
 }
@@ -188,7 +188,7 @@ func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips
 	}
 	if hasEnabledRule(allowRules) {
 		if _, _, ok := MatchAssetInterceptRules(allowRules, domains, ips, urls); !ok {
-			return AssetGateDecision{Allowed: false, Reason: "不在任务允许(白名单)范围内，不允许测试"}
+			return AssetGateDecision{Allowed: false, Reason: "Testing is prohibited because the asset is outside the task allowlist"}
 		}
 	}
 	return AssetGateDecision{Allowed: true}
