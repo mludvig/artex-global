@@ -204,6 +204,22 @@ func seedPrompts(pg *db.DB) {
 	}
 }
 
+// upgradeLegacyPrompts replaces stored copies of retired built-in prompt texts
+// that named a fixed answer language (Chinese assistant prompt, Korean wrap-ups).
+// Only byte-identical copies are replaced; edited prompts are kept. Idempotent.
+func upgradeLegacyPrompts(pg *db.DB) {
+	if n, err := pg.ReplaceUnchangedPrompt(agent.LegacyDefaultAssistantPrompt, agent.DefaultAssistantPrompt, "built-in default updated (no fixed answer language)"); err != nil {
+		log.Printf("[prompts] upgrade assistant prompt failed: %v", err)
+	} else if n > 0 {
+		log.Printf("[prompts] upgraded the built-in assistant prompt for %d agent(s)", n)
+	}
+	if n, err := pg.ClearLegacyWrapupPrompts(agent.LegacyWrapupDefaults); err != nil {
+		log.Printf("[prompts] reset legacy wrap-up prompts failed: %v", err)
+	} else if n > 0 {
+		log.Printf("[prompts] reset %d stored legacy wrap-up prompt(s) to the built-in default", n)
+	}
+}
+
 // wireTools seeds the built-in tool catalog (idempotent, first-insert only so page
 // edits survive restart) and wires the DB tools table into the agent runtime: at
 // tool-assembly time each built-in tool is filtered by its agent binding / enabled

@@ -758,6 +758,52 @@ func (d *DB) ResetPromptToDefault(agentID int64, tmpl string) (int, error) {
 	return d.SavePrompt(agentID, tmpl, "恢复为内置默认", "system")
 }
 
+// ReplaceUnchangedPrompt appends tmpl as a new prompt version for every agent whose
+// CURRENT prompt is byte-identical to legacy, and returns how many agents changed.
+// Agents with any edit to that text are left alone. Earlier versions stay in
+// history.
+func (d *DB) ReplaceUnchangedPrompt(legacy, tmpl, note string) (int, error) {
+	rows, err := d.Query(`SELECT a.id FROM agents a JOIN agent_prompts p ON p.id=a.current_prompt_id WHERE p.template_text=$1`, legacy)
+	if err != nil {
+		return 0, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if _, err := d.SavePrompt(id, tmpl, note, "system"); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
+}
+
+// ClearLegacyWrapupPrompts resets saved wrap-up overrides (per-run and task-timeout)
+// that are byte-identical to one of legacy back to "" (= use the built-in default),
+// and returns how many columns were cleared. Edited overrides are left alone.
+func (d *DB) ClearLegacyWrapupPrompts(legacy []string) (int64, error) {
+	var total int64
+	for _, col := range []string{"wrapup_prompt", "task_timeout_wrapup_prompt"} {
+		res, err := d.Exec(`UPDATE agents SET `+col+`='' WHERE `+col+` = ANY($1::text[])`, legacy)
+		if err != nil {
+			return total, err
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
+	return total, nil
+}
+
 // SavePrompt appends a new version and points current_prompt_id at it.
 func (d *DB) SavePrompt(agentID int64, template, note, by string) (int, error) {
 	tx, err := d.Begin()

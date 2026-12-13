@@ -10,6 +10,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ### Localization (i18n)
 
+- **Agents no longer get conflicting answer-language instructions.** The starter prompt for custom chat agents no longer says "answer in Chinese", and the wrap-up prompts used when a run hits its budget no longer say "summarize in Korean". These texts and the output-language directive are now English and name no language, so the selected display language applies, including on Korean installs. Unedited copies stored by earlier releases are upgraded at startup; edited prompts are kept.
 - **Server console logs and the startup banner are now always English,** regardless of the display language, and a test fails if a non-ASCII message enters a log call. Runtime values such as model-written text and target names are printed as they are.
 - **Built-in block rules, asset rule notes, and tool descriptions now follow the display language.** A value is translated only while it still matches its DB seed text, so user edits stay as written, and the text sent to the model is unchanged.
 - **Added Spanish documentation.** Translated `README.es.md` from the English README into natural Spanish and added a Spanish link to the language navigation of all five READMEs (English, Korean, Chinese, Spanish, Japanese). Code, commands, payloads, URLs and identifiers are preserved; only descriptive text is translated.

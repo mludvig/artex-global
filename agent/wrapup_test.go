@@ -6,17 +6,15 @@ import (
 	"unicode"
 )
 
-// A2: wrap-up / settlement 프롬프트 한국어화.
+// The wrap-up / settlement constants are injected when a run or task hits its step
+// or time budget, and they directly instruct the final summary the user sees. They
+// must (1) be English with no Chinese or Korean left, (2) name no fixed answer
+// language, because the appended langDirective chooses it, and (3) keep the tool
+// names and the "one sentence of plain text" instruction.
 //
-// 이 상수들은 run 또는 task 가 단계/시간 예산에 걸려 종료될 때 settlement 단계에서
-// 주입되어, 사용자에게 그대로 노출되는 최종 요약을 직접 지시한다. 따라서 (1) 한국어로
-// 작성되어야 하고, (2) 중국어(CJK 한자) 잔재가 없어야 하며, (3) 도구 이름과
-// "한 문장 순수 텍스트" 같은 지시 의미가 보존되어야 한다.
-//
-// DB 시드는 wrapup_prompt / task_timeout_wrapup_prompt 를 빈 문자열로 두고(db/db.go 의
-// builtin 에이전트 INSERT 는 이 컬럼을 채우지 않는다), 비어 있으면 이 상수로 떨어진다.
-// 즉 이 상수들이 wrap-up 문구의 유일한 원천이다.
-func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
+// The DB seed leaves wrapup_prompt / task_timeout_wrapup_prompt empty, and an empty
+// value falls back to these constants, so they are the only source of wrap-up text.
+func TestWrapupPromptsEnglishAndLanguageNeutral(t *testing.T) {
 	all := map[string]string{
 		"settleWrapUpPrompt":        settleWrapUpPrompt,
 		"plannerWrapUpDefault":      plannerWrapUpDefault,
@@ -26,44 +24,73 @@ func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 		"plannerTaskTimeoutDefault": plannerTaskTimeoutDefault,
 	}
 
-	hasScript := func(s string, table *unicode.RangeTable) bool {
-		for _, r := range s {
-			if unicode.Is(table, r) {
-				return true
+	for name, p := range all {
+		for _, r := range p {
+			if unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hangul, r) {
+				t.Errorf("%s: contains non-English script %q: %q", name, r, p)
+				break
 			}
 		}
-		return false
-	}
-
-	for name, p := range all {
-		if !hasScript(p, unicode.Hangul) {
-			t.Errorf("%s: 한글이 전혀 없어 한국어화되지 않았다", name)
-		}
-		// 도구 이름은 ASCII, 한글은 Hangul 블록이라 번역이 끝났다면 CJK 한자가 하나도 없어야 한다.
-		if hasScript(p, unicode.Han) {
-			t.Errorf("%s: CJK 한자 잔재가 남아 번역이 미완이다: %q", name, p)
+		for _, lang := range []string{"Korean", "Chinese", "English", "Spanish", "Japanese"} {
+			if strings.Contains(p, lang) {
+				t.Errorf("%s: must not name a fixed answer language (%q); langDirective sets it", name, lang)
+			}
 		}
 	}
 
-	// 도구 이름은 식별자이므로 번역하지 않고 그대로 보존되어야 한다.
-	// worker 계열(per-run·task-timeout)은 record_fact 로 결론을, report_finding 으로
-	// 취약점을 쓰고, 마지막에 한 문장 순수 텍스트로 요약하라는 지시를 유지한다.
+	// Tool names are identifiers and stay as-is. The worker variants (per-run and
+	// task-timeout) keep record_fact for conclusions, report_finding for
+	// vulnerabilities, and the final one-sentence plain-text summary.
 	mustContain := func(name, p string, subs ...string) {
 		for _, s := range subs {
 			if !strings.Contains(p, s) {
-				t.Errorf("%s: 지시 의미 %q 가 보존되어야 하는데 없다", name, s)
+				t.Errorf("%s: instruction %q must be kept but is missing", name, s)
 			}
 		}
 	}
 	mustContain("settleWrapUpPrompt", settleWrapUpPrompt,
-		"insert_assets", "record_fact", "report_finding", "한 문장", "순수 텍스트")
+		"insert_assets", "record_fact", "report_finding", "one sentence", "plain text")
 	mustContain("workerTaskTimeoutDefault", workerTaskTimeoutDefault,
-		"insert_assets", "record_fact", "report_finding", "한 문장", "순수 텍스트")
-	mustContain("genericWrapUpDefault", genericWrapUpDefault, "한 문장", "순수 텍스트")
-	mustContain("mainAgentWrapUpDefault", mainAgentWrapUpDefault, "한 문장", "순수 텍스트")
-	// planner 는 요약 문장을 내지 않고(판정만 하고 종료) 의도·목표·할일 도구를 유지한다.
+		"insert_assets", "record_fact", "report_finding", "one sentence", "plain text")
+	mustContain("genericWrapUpDefault", genericWrapUpDefault, "one sentence", "plain text")
+	mustContain("mainAgentWrapUpDefault", mainAgentWrapUpDefault, "one sentence", "plain text")
+	// The planner emits no summary (it judges and ends) and keeps the intent, goal and todo tools.
 	mustContain("plannerWrapUpDefault", plannerWrapUpDefault, "add_intent", "prove_goal", "TodoWrite")
 	mustContain("plannerTaskTimeoutDefault", plannerTaskTimeoutDefault, "prove_goal")
+}
+
+// TestWrapupLangAppendedForEveryLanguage pins that the output-language directive is
+// appended to wrap-up prompts for every display language, ko included: the wrap-up
+// text names no language, so without the tail ko would get no language instruction.
+func TestWrapupLangAppendedForEveryLanguage(t *testing.T) {
+	t.Cleanup(func() { OutputLanguage = nil })
+	for _, code := range SupportedOutputLangs {
+		OutputLanguage = func() string { return code }
+		got := withWrapupLang(genericWrapUpDefault)
+		if got != genericWrapUpDefault+langDirective(code) {
+			t.Errorf("%s: wrap-up prompt must end with the language directive, got %q", code, got)
+		}
+	}
+	if withWrapupLang("  ") != "  " {
+		t.Error("an empty wrap-up prompt must stay empty")
+	}
+}
+
+// The current defaults must not be listed as legacy texts, or the startup migration
+// would keep resetting them.
+func TestLegacyWrapupsAreNotCurrentDefaults(t *testing.T) {
+	current := []string{settleWrapUpPrompt, plannerWrapUpDefault, mainAgentWrapUpDefault,
+		genericWrapUpDefault, workerTaskTimeoutDefault, plannerTaskTimeoutDefault}
+	for _, l := range LegacyWrapupDefaults {
+		for _, c := range current {
+			if l == c {
+				t.Fatalf("legacy wrap-up text equals a current default: %q", l)
+			}
+		}
+	}
+	if len(LegacyWrapupDefaults) != len(current) {
+		t.Fatalf("expected %d legacy wrap-up texts, got %d", len(current), len(LegacyWrapupDefaults))
+	}
 }
 
 // per-run 과 task-timeout 은 의미가 달라야 한다(특히 planner): per-run 은 "이번 라운드만

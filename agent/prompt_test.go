@@ -3,6 +3,7 @@ package agent
 import (
 	"strings"
 	"testing"
+	"unicode"
 )
 
 func TestRenderSystemOverrideAndFallback(t *testing.T) {
@@ -83,7 +84,7 @@ func TestRenderSystemOverrideAndFallback(t *testing.T) {
 
 // langMarker is the unambiguous substring that proves langDirective selected a
 // given display language. These are the native-script tokens embedded in the
-// (Chinese) directive, so finding one means the output-language mandate names that
+// (English) directive, so finding one means the output-language mandate names that
 // language. Used by the directive and role-append tests below.
 var langMarker = map[string]string{
 	"ko": "한국어",
@@ -105,19 +106,19 @@ func TestLangDirectiveLocalized(t *testing.T) {
 		if !strings.Contains(dir, langMarker[code]) {
 			t.Fatalf("%s: langDirective must name the display language (%q), got %q", code, langMarker[code], dir)
 		}
-		if !strings.Contains(dir, "payload") || !strings.Contains(dir, "原样逐字保留") {
+		if !strings.Contains(dir, "payload") || !strings.Contains(dir, "kept exactly as-is") {
 			t.Fatalf("%s: langDirective must keep commands/payloads verbatim, got %q", code, dir)
 		}
-		if !strings.Contains(dir, "不要镜像或照抄目标") {
+		if !strings.Contains(dir, "Do not mirror or copy the language of the target") {
 			t.Fatalf("%s: langDirective must forbid mirroring the target/material language, got %q", code, dir)
 		}
-		if !strings.Contains(dir, "态势") {
+		if !strings.Contains(dir, "situation summary") {
 			t.Fatalf("%s: langDirective must name the planner situation summary as user-facing, got %q", code, dir)
 		}
 		// The anti-Chinese-leak clause applies to every non-Chinese display
 		// language (planner situation-summary drift). When the display language IS
 		// Chinese, Chinese output is correct, so the clause must be absent.
-		hasNoZhClause := strings.Contains(dir, "也绝不能把中文输出给用户")
+		hasNoZhClause := strings.Contains(dir, "never output Chinese to the user")
 		if code == "zh" && hasNoZhClause {
 			t.Fatalf("zh: directive must NOT forbid Chinese output when the display language is Chinese, got %q", dir)
 		}
@@ -166,5 +167,24 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 				t.Fatalf("%s/%s: langDirective must be appended after the body: %q", code, role, sys)
 			}
 		}
+	}
+}
+
+// TestDefaultAssistantPromptNamesNoLanguage pins that the custom-agent starter prompt
+// does not fix an answer language: the langDirective tail chooses it. The old
+// prompt said "answer in Chinese", which overrode the selected display language.
+func TestDefaultAssistantPromptNamesNoLanguage(t *testing.T) {
+	for _, r := range DefaultAssistantPrompt {
+		if unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hangul, r) {
+			t.Fatalf("DefaultAssistantPrompt must be English, found %q", r)
+		}
+	}
+	for _, lang := range []string{"Chinese", "Korean", "English", "Spanish", "Japanese"} {
+		if strings.Contains(DefaultAssistantPrompt, lang) {
+			t.Fatalf("DefaultAssistantPrompt must not name an answer language (%q)", lang)
+		}
+	}
+	if DefaultAssistantPrompt == LegacyDefaultAssistantPrompt {
+		t.Fatal("DefaultAssistantPrompt must differ from the legacy text the migration replaces")
 	}
 }
