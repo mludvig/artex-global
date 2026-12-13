@@ -521,6 +521,32 @@ UPDATE tasks
 	return deadline, err
 }
 
+// UpdateTaskRunSettings changes a task's editable run settings. The deadline is
+// recomputed from the original first_run_at, so a new timeout extends or shortens
+// the current run's budget instead of restarting it; a task that has not run yet
+// (first_run_at NULL) keeps a NULL deadline until StampFirstRun.
+func (d *DB) UpdateTaskRunSettings(id int64, timeoutSeconds, planHeartbeatSeconds int, coverageEnabled bool) (*Task, error) {
+	if timeoutSeconds < 0 {
+		timeoutSeconds = 0
+	}
+	res, err := d.Exec(`
+UPDATE tasks
+   SET timeout_seconds = $2,
+       plan_heartbeat_seconds = $3,
+       coverage_enabled = $4,
+       deadline_at = CASE
+           WHEN first_run_at IS NULL OR $2 <= 0 THEN NULL
+           ELSE first_run_at + make_interval(secs => $2) END
+ WHERE id = $1 AND deleted_at IS NULL`, id, timeoutSeconds, normalizeHeartbeat(planHeartbeatSeconds), coverageEnabled)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, nil
+	}
+	return d.GetTask(id)
+}
+
 // DeleteTask preserves the historical behavior: remove the task and its
 // exploration subgraph while retaining global assets.
 func (d *DB) DeleteTask(id int64) error {

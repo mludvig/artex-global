@@ -60,7 +60,11 @@ type TaskDTO struct {
 	SourceTaskIDs      []string           `json:"source_task_ids"`
 	ArchiveBlockedBy   string             `json:"archive_blocked_by_task_id,omitempty"`
 	CompanyIDs         []int64            `json:"company_ids"`
-	CoverageEnabled    bool               `json:"coverage_enabled"` // 资产覆盖度功能开关(创建时定)
+	CoverageEnabled    bool               `json:"coverage_enabled"` // 资产覆盖度功能开关
+	// Editable run settings (PUT /api/tasks/{id}/settings).
+	TimeoutSeconds       int   `json:"timeout_seconds"`
+	PlanHeartbeatSeconds int   `json:"plan_heartbeat_seconds"`
+	DeadlineUnix         int64 `json:"deadline_unix,omitempty"`
 }
 
 // FindingSeverityDTO 是任务列表里按严重度分档的漏洞计数（严重/高/中/低）。
@@ -133,7 +137,11 @@ func taskDTO(t *Task, status string) TaskDTO {
 		LLMFailoverReason:  llmState.FailoverReason,
 		SourceTaskIDs:      sourceIDs,
 		CompanyIDs:         lifecycle.CompanyIDs,
-		CoverageEnabled:    t.CoverageEnabled,
+		CoverageEnabled:    lifecycle.CoverageEnabled,
+
+		TimeoutSeconds:       lifecycle.TimeoutSeconds,
+		PlanHeartbeatSeconds: lifecycle.PlanHeartbeatSeconds,
+		DeadlineUnix:         lifecycle.DeadlineAt,
 	}
 }
 

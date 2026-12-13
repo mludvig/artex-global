@@ -92,6 +92,10 @@ type taskLifecycleState struct {
 	CompanyIDs    []int64
 	CategoryID    *int64
 	CategoryName  string
+	// Run settings editable after creation (see UpdateTaskRunSettings).
+	TimeoutSeconds       int
+	PlanHeartbeatSeconds int
+	CoverageEnabled      bool
 }
 
 func (t *Task) lifecycleSnapshot() taskLifecycleState {
@@ -119,6 +123,10 @@ func (t *Task) lifecycleSnapshotLocked() taskLifecycleState {
 		CompanyIDs:    append([]int64(nil), t.CompanyIDs...),
 		CategoryID:    cloneInt64Ptr(t.CategoryID),
 		CategoryName:  t.CategoryName,
+
+		TimeoutSeconds:       t.TimeoutSeconds,
+		PlanHeartbeatSeconds: t.PlanHeartbeatSeconds,
+		CoverageEnabled:      t.CoverageEnabled,
 	}
 }
 
@@ -143,6 +151,9 @@ func (t *Task) updateLifecycle(update func(*taskLifecycleState)) {
 	t.CompanyIDs = append(t.CompanyIDs[:0], state.CompanyIDs...)
 	t.CategoryID = cloneInt64Ptr(state.CategoryID)
 	t.CategoryName = state.CategoryName
+	t.TimeoutSeconds = state.TimeoutSeconds
+	t.PlanHeartbeatSeconds = state.PlanHeartbeatSeconds
+	t.CoverageEnabled = state.CoverageEnabled
 	t.lifecycleMu.Unlock()
 }
 
@@ -891,6 +902,34 @@ func (m *Manager) UpdateTaskMetadata(taskID string, patch pgdb.TaskPatch) (*Task
 	return task, nil
 }
 
+// UpdateTaskRunSettings persists timeout / planner heartbeat / coverage and
+// mirrors them (plus the recomputed deadline) on the live handle.
+func (m *Manager) UpdateTaskRunSettings(taskID string, timeoutSeconds, planHeartbeatSeconds int, coverageEnabled bool) (*Task, error) {
+	m.taskStateMu.Lock()
+	defer m.taskStateMu.Unlock()
+	id, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, nil
+	}
+	updated, err := m.pg.UpdateTaskRunSettings(id, timeoutSeconds, planHeartbeatSeconds, coverageEnabled)
+	if err != nil || updated == nil {
+		return nil, err
+	}
+	m.mu.RLock()
+	task := m.tasks[taskID]
+	m.mu.RUnlock()
+	if task == nil {
+		return nil, nil
+	}
+	task.updateLifecycle(func(state *taskLifecycleState) {
+		state.TimeoutSeconds = updated.TimeoutSeconds
+		state.PlanHeartbeatSeconds = updated.PlanHeartbeatSeconds
+		state.CoverageEnabled = updated.CoverageEnabled
+		state.DeadlineAt = unixOrZero(updated.DeadlineAt)
+	})
+	return task, nil
+}
+
 // CreateTask creates a task + its exploration and makes it active.
 // timeoutSeconds is the task-level wall-clock budget (0 = 不限时).
 func (m *Manager) CreateTask(description, goal string, llmProfileID *int64, timeoutSeconds, planHeartbeatSeconds int) (*Task, error) {
@@ -1367,7 +1406,7 @@ func (m *Manager) StampTaskFirstRun(id string) (int64, error) {
 	m.mu.RLock()
 	timeout := 0
 	if t := m.tasks[id]; t != nil {
-		timeout = t.TimeoutSeconds
+		timeout = t.lifecycleSnapshot().TimeoutSeconds
 	}
 	m.mu.RUnlock()
 	dl, err := m.pg.StampFirstRun(n, timeout)
