@@ -317,7 +317,8 @@
     "header": {
       "notFound": "No se encontró la tarea {id}. Es posible que se haya eliminado, archivado o que no exista.",
       "loading": "Cargando…",
-      "backToList": "Volver a la lista de tareas"
+      "backToList": "Volver a la lista de tareas",
+      "settings": "Configuración"
     },
     "control": {
       "pause": "Pausar",
@@ -2738,6 +2739,24 @@
       "validateSourceLimit": "Puede vincular hasta {max} tareas de origen",
       "createdToast": "Tarea creada",
       "createFailed": "Error al crear: {msg}"
+    },
+    "edit": {
+      "settings": "Configuración",
+      "title": "Configuración de la tarea: {name}",
+      "duplicateTitle": "Duplicar: {name}",
+      "descriptionEdit": "El nombre, la categoría, la cadena de LLM, el tiempo límite, el latido del planificador y la cobertura se pueden cambiar mientras la tarea se ejecuta. La descripción, el objetivo, las tareas relacionadas y las empresas quedan fijos tras la creación; duplique la tarea para empezar con otros valores.",
+      "descriptionDuplicate": "Una tarea nueva rellenada a partir de #{id}. Revise los valores y luego créela.",
+      "readOnlyHint": "Fijo tras la creación. Ajuste los objetivos en la pestaña Resumen o duplique la tarea.",
+      "interceptHint": "Edite las reglas de intercepción de esta tarea en su pestaña Resumen.",
+      "none": "Ninguno",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "savedToast": "Configuración de la tarea guardada",
+      "saveFailed": "No se pudo guardar la configuración de la tarea: {msg}",
+      "deadline": "Fecha límite actual: {time}. El nuevo tiempo límite se cuenta desde la primera ejecución de la tarea.",
+      "resumeLabel": "Reanudar la tarea agotada tras guardar (su reloj se reinicia con el tiempo límite indicado)",
+      "droppedSources": "{count, plural, one {# tarea relacionada ya no existe y se ha quitado} other {# tareas relacionadas ya no existen y se han quitado}}",
+      "loadRulesFailed": "No se pudieron cargar las reglas de intercepción de la tarea de origen: {msg}"
     }
   },
   "chatSendMode": {

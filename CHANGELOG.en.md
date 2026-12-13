@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Added
+
+- **Duplicate tasks and LLM profiles.** A Duplicate button on task rows, the task detail header and LLM profile cards opens a new form pre-filled from the original. A duplicated LLM profile reuses the original's stored API key.
+- **View and edit task settings.** A Settings button on task rows and the task detail header shows every setting the task was created with. Name, category, LLM chain, timeout, planner heartbeat and coverage can be changed while the task runs, without pausing it. A timed-out task can be given more time and resumed in the same step.
+
 ### Localization (i18n)
 
 - **Server console logs and the startup banner are now always English,** regardless of the display language, and a test fails if a non-ASCII message enters a log call. Runtime values such as model-written text and target names are printed as they are.

@@ -5,10 +5,20 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { ArchiveIcon, ArrowLeftIcon, BrainIcon, CheckIcon, CircleAlertIcon, PauseIcon, PlayIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArrowLeftIcon,
+  BrainIcon,
+  CheckIcon,
+  CircleAlertIcon,
+  PauseIcon,
+  PlayIcon,
+  Settings2Icon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { DuplicateButton, useFormSheetState } from "@/components/form-sheet-mode";
 import { StatusBadge } from "@/components/status-badge";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -38,8 +48,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
-import type { LLMProfile, Task } from "@/lib/types";
+import type { LLMProfile, Task, TaskCategory } from "@/lib/types";
 
+import { TaskSheet, taskProfileIDs } from "../_components/task-sheet";
 import { AssetsTab } from "./_tabs/assets-tab";
 import { BroadcastTab } from "./_tabs/broadcast-tab";
 import { CoverageGraphTab } from "./_tabs/coverage-graph-tab";
@@ -63,13 +74,6 @@ const TAB_VALUES = [
   "intercept",
   "report",
 ] as const;
-
-function taskProfileIDs(task: Task): string[] {
-  if (task.llm_profile_ids && task.llm_profile_ids.length > 0) {
-    return task.llm_profile_ids.map(String);
-  }
-  return task.llm_profile_id ? [String(task.llm_profile_id)] : [];
-}
 
 function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: LLMProfile[]; onUpdated: () => void }) {
   const t = useTranslations("taskDetail.llm");
@@ -216,6 +220,24 @@ function TaskDetailInner() {
   const [interceptPendingCount, setInterceptPendingCount] = React.useState(0);
   const [profiles, setProfiles] = React.useState<LLMProfile[]>([]);
   const [archiving, setArchiving] = React.useState(false);
+  const taskSheet = useFormSheetState<Task>();
+  // The sheet's related-task and category pickers need the full lists; fetch them
+  // only when the sheet is opened from this page.
+  const [allTasks, setAllTasks] = React.useState<Task[]>([]);
+  const [categories, setCategories] = React.useState<TaskCategory[]>([]);
+  const loadSheetLists = React.useCallback(() => {
+    api
+      .tasks()
+      .then((r) => setAllTasks(r.tasks))
+      .catch(() => setAllTasks([]));
+    api
+      .taskCategories()
+      .then(setCategories)
+      .catch(() => setCategories([]));
+  }, []);
+  React.useEffect(() => {
+    if (taskSheet.open) loadSheetLists();
+  }, [taskSheet.open, loadSheetLists]);
 
   React.useEffect(() => {
     api
@@ -352,6 +374,17 @@ function TaskDetailInner() {
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex flex-1 flex-col gap-0">
+      <TaskSheet
+        mode={taskSheet.mode}
+        source={taskSheet.source}
+        open={taskSheet.open}
+        onOpenChange={taskSheet.setOpen}
+        tasks={allTasks}
+        categories={categories}
+        onSaved={load}
+        onCategoriesChanged={loadSheetLists}
+        onDuplicate={taskSheet.openDuplicate}
+      />
       {/* Top fixed area */}
       <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:px-6">
         <div className="flex items-center gap-2">
@@ -369,6 +402,16 @@ function TaskDetailInner() {
           </code>
           <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("header.settings")}
+            title={t("header.settings")}
+            onClick={() => taskSheet.openEdit(task)}
+          >
+            <Settings2Icon />
+          </Button>
+          <DuplicateButton iconOnly size="icon-sm" variant="ghost" onClick={() => taskSheet.openDuplicate(task)} />
           <StatusBadge domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} dot />
           {canArchive ? (
             <AlertDialog>

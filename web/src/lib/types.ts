@@ -38,7 +38,10 @@ export interface Task {
   source_task_ids?: string[]; // directly related tasks inherited as read-only context
   archive_blocked_by_task_id?: string; // live direct dependent that must be archived first
   company_ids?: number[]; // associated company scopes; current company assets join the task at creation
-  coverage_enabled?: boolean; // 资产覆盖度功能开关(创建时定,默认开)；false=不计算/不展示覆盖度
+  coverage_enabled?: boolean; // 资产覆盖度功能开关(默认开)；false=不计算/不展示覆盖度
+  timeout_seconds?: number; // task-level timeout; 0 = unlimited
+  plan_heartbeat_seconds?: number; // planner heartbeat interval
+  deadline_unix?: number; // current absolute deadline (unix s); absent = none / not started
 }
 
 export interface TaskCategory {

@@ -317,6 +317,11 @@ export const api = {
     input: Partial<Pick<TaskTemplate, "name" | "description" | "goal" | "category_id" | "intercept_rules">>,
   ) => patch<TaskTemplate>(`/task-templates/${id}`, input),
   deleteTaskTemplate: (id: number) => del<{ deleted: number }>(`/task-templates/${id}`),
+  // Live-editable run settings; resume=true also revives a timed-out task.
+  updateTaskSettings: (
+    id: string,
+    input: { timeout_seconds: number; plan_heartbeat_seconds: number; coverage_enabled: boolean; resume?: boolean },
+  ) => put<Task>(`/tasks/${id}/settings`, input),
   updateTaskLLMProfiles: (id: string, llmProfileIds: number[], activeLLMProfileId?: number) =>
     put<{
       id: string;

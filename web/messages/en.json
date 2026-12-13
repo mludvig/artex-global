@@ -317,7 +317,8 @@
     "header": {
       "notFound": "Task {id} not found. It may have been deleted, archived, or never existed.",
       "loading": "Loading…",
-      "backToList": "Back to task list"
+      "backToList": "Back to task list",
+      "settings": "Settings"
     },
     "control": {
       "pause": "Pause",
@@ -2738,6 +2739,24 @@
       "validateSourceLimit": "You can link up to {max} source tasks",
       "createdToast": "Task created",
       "createFailed": "Creation failed: {msg}"
+    },
+    "edit": {
+      "settings": "Settings",
+      "title": "Task settings: {name}",
+      "duplicateTitle": "Duplicate: {name}",
+      "descriptionEdit": "Name, category, LLM chain, timeout, planner heartbeat and coverage can be changed while the task runs. Description, goal, related tasks and companies are fixed after creation; duplicate the task to start over with different values.",
+      "descriptionDuplicate": "A new task pre-filled from #{id}. Review the values, then create it.",
+      "readOnlyHint": "Fixed after creation. Adjust goals in the Overview tab, or duplicate the task.",
+      "interceptHint": "Edit this task's intercept rules in its Overview tab.",
+      "none": "None",
+      "save": "Save",
+      "saving": "Saving…",
+      "savedToast": "Task settings saved",
+      "saveFailed": "Couldn't save the task settings: {msg}",
+      "deadline": "Current deadline: {time}. A new timeout counts from the task's first run.",
+      "resumeLabel": "Resume the timed-out task after saving (its clock restarts with the timeout above)",
+      "droppedSources": "{count, plural, one {# related task no longer exists and was removed} other {# related tasks no longer exist and were removed}}",
+      "loadRulesFailed": "Couldn't load the source task's intercept rules: {msg}"
     }
   },
   "chatSendMode": {

@@ -317,7 +317,8 @@
     "header": {
       "notFound": "タスク {id} が見つかりません。削除・アーカイブされたか、存在しません。",
       "loading": "読み込み中…",
-      "backToList": "タスク一覧に戻る"
+      "backToList": "タスク一覧に戻る",
+      "settings": "設定"
     },
     "control": {
       "pause": "一時停止",
@@ -2738,6 +2739,24 @@
       "validateSourceLimit": "ソースタスクは最大 {max} 件まで関連付けできます",
       "createdToast": "タスクを作成しました",
       "createFailed": "作成に失敗しました: {msg}"
+    },
+    "edit": {
+      "settings": "設定",
+      "title": "タスク設定: {name}",
+      "duplicateTitle": "複製: {name}",
+      "descriptionEdit": "名前、カテゴリ、LLM チェーン、タイムアウト、プランナーのハートビート、カバレッジはタスクの実行中でも変更できます。説明、目標、関連タスク、企業は作成後に固定されます。別の値で始める場合はタスクを複製してください。",
+      "descriptionDuplicate": "#{id} の値を入力済みの新しいタスクです。内容を確認してから作成してください。",
+      "readOnlyHint": "作成後は固定です。目標は概要タブで調整するか、タスクを複製してください。",
+      "interceptHint": "このタスクの遮断ルールは概要タブで編集してください。",
+      "none": "なし",
+      "save": "保存",
+      "saving": "保存中…",
+      "savedToast": "タスク設定を保存しました",
+      "saveFailed": "タスク設定を保存できませんでした: {msg}",
+      "deadline": "現在の期限: {time}。新しいタイムアウトはタスクの初回実行時点から計算されます。",
+      "resumeLabel": "保存後にタイムアウトしたタスクを再開する(上のタイムアウトで計時し直します)",
+      "droppedSources": "関連タスク {count} 件が存在しないため削除しました",
+      "loadRulesFailed": "元タスクの遮断ルールを読み込めませんでした: {msg}"
     }
   },
   "chatSendMode": {

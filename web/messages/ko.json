@@ -317,7 +317,8 @@
     "header": {
       "notFound": "작업 {id} 을(를) 찾을 수 없습니다. 삭제·보관되었거나 존재하지 않습니다.",
       "loading": "불러오는 중…",
-      "backToList": "작업 목록으로 돌아가기"
+      "backToList": "작업 목록으로 돌아가기",
+      "settings": "설정"
     },
     "control": {
       "pause": "일시정지",
@@ -2738,6 +2739,24 @@
       "validateSourceLimit": "소스 작업은 최대 {max}개까지 연결할 수 있습니다",
       "createdToast": "작업을 만들었습니다",
       "createFailed": "생성 실패: {msg}"
+    },
+    "edit": {
+      "settings": "설정",
+      "title": "작업 설정: {name}",
+      "duplicateTitle": "복제: {name}",
+      "descriptionEdit": "이름, 분류, LLM 체인, 시간 제한, 플래너 하트비트, 커버리지는 작업 실행 중에도 변경할 수 있습니다. 설명, 목표, 연관 작업, 기업은 생성 후 고정되므로 다른 값이 필요하면 작업을 복제하세요.",
+      "descriptionDuplicate": "#{id}에서 값을 채운 새 작업입니다. 값을 확인한 뒤 생성하세요.",
+      "readOnlyHint": "생성 후 고정됩니다. 목표는 개요 탭에서 조정하거나 작업을 복제하세요.",
+      "interceptHint": "이 작업의 차단 규칙은 개요 탭에서 편집하세요.",
+      "none": "없음",
+      "save": "저장",
+      "saving": "저장 중…",
+      "savedToast": "작업 설정을 저장했습니다",
+      "saveFailed": "작업 설정을 저장하지 못했습니다: {msg}",
+      "deadline": "현재 마감: {time}. 새 시간 제한은 작업의 첫 실행 시점부터 계산됩니다.",
+      "resumeLabel": "저장 후 시간 초과된 작업 재개(위 시간 제한으로 다시 계산)",
+      "droppedSources": "연관 작업 {count}개가 더 이상 존재하지 않아 제거했습니다",
+      "loadRulesFailed": "원본 작업의 차단 규칙을 불러오지 못했습니다: {msg}"
     }
   },
   "chatSendMode": {
