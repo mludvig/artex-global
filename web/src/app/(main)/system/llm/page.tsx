@@ -16,6 +16,7 @@ import {
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { DuplicateButton, type FormSheetMode, useCopyName, useFormSheetState } from "@/components/form-sheet-mode";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -247,18 +248,24 @@ function PoolSheet({
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ProfileSheet({
+  mode,
   profile,
   open,
   onOpenChange,
   onSaved,
+  onDuplicate,
 }: {
-  profile: LLMProfile | null; // null = 新建
+  mode: FormSheetMode;
+  profile: LLMProfile | null; // edit target or duplicate source; null when creating
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onSaved: (id: string) => void;
+  onDuplicate?: (p: LLMProfile) => void;
 }) {
   const t = useTranslations("llmPage");
-  const isNew = !profile;
+  const copyName = useCopyName();
+  const isNew = mode !== "edit";
+  const isDuplicate = mode === "duplicate" && !!profile;
   const [name, setName] = React.useState("");
   const [format, setFormat] = React.useState<"anthropic" | "openai" | "openai-responses">("anthropic");
   const [model, setModel] = React.useState("");
@@ -307,7 +314,7 @@ function ProfileSheet({
   // 就是一次干净的开始，不会留下上一个配置的残影。
   React.useEffect(() => {
     if (!open) return;
-    setName(profile?.name ?? "");
+    setName(isDuplicate ? copyName(profile.name) : (profile?.name ?? ""));
     setFormat(profile?.format === "openai" || profile?.format === "openai-responses" ? profile.format : "anthropic");
     setModel(profile?.model ?? "");
     setBaseUrl(profile?.base_url ?? "");
@@ -328,8 +335,10 @@ function ProfileSheet({
     setKeyHint(profile?.api_key_hint ?? "");
     setModels([]);
     setModelsOpen(false);
-  }, [open, profile]);
+  }, [open, profile, isDuplicate, copyName]);
 
+  // Test / load-models fall back to this profile's stored key when the key field is
+  // blank; for a duplicate that is the source profile's key.
   const profileId = profile ? Number(profile.id) : undefined;
 
   async function loadModels() {
@@ -392,7 +401,8 @@ function ProfileSheet({
     setSaving(true);
     try {
       const { id } = await api.saveLLMProfile({
-        ...(profile ? { id: Number(profile.id) } : {}),
+        ...(profile && !isNew ? { id: Number(profile.id) } : {}),
+        ...(isDuplicate && !apiKey ? { copy_api_key_from: Number(profile.id) } : {}),
         name: name.trim(),
         format,
         model: model.trim(),
@@ -425,6 +435,10 @@ function ProfileSheet({
     }
   }
 
+  let title = t("profile.titleEdit", { name: profile?.name ?? "" });
+  if (isDuplicate) title = t("profile.titleDuplicate", { name: profile.name });
+  else if (isNew) title = t("profile.titleNew");
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -433,8 +447,8 @@ function ProfileSheet({
       >
         <SheetHeader className="px-4">
           <SheetTitle className="flex items-center gap-2">
-            {isNew ? t("profile.titleNew") : t("profile.titleEdit", { name: profile?.name ?? "" })}
-            {profile?.is_default && (
+            {title}
+            {!isNew && profile?.is_default && (
               <Badge variant="outline" className="border-amber-400/50 text-amber-500">
                 {t("profile.activeBadge")}
               </Badge>
@@ -705,6 +719,9 @@ function ProfileSheet({
         </div>
 
         <div className="flex gap-2 border-t px-4 py-3">
+          {mode === "edit" && profile && onDuplicate && (
+            <DuplicateButton iconOnly onClick={() => onDuplicate(profile)} />
+          )}
           <Button variant="outline" onClick={testConnection} disabled={testing}>
             {testing ? <Loader2Icon className="animate-spin" /> : <PlugZapIcon />}
             {testing ? t("profile.testing") : t("profile.testConnection")}
@@ -727,14 +744,7 @@ export default function LLMPage() {
   const [profiles, setProfiles] = React.useState<LLMProfile[]>([]);
   const [pool, setPool] = React.useState<LLMPoolStatus | null>(null);
   const [poolOpen, setPoolOpen] = React.useState(false);
-  // 抽屉的开关和内容分开存：关闭时 editing 保持不变，否则关闭动画期间标题会从
-  // 「编辑 X」闪成「新建」。editing = null 表示新建。
-  const [editOpen, setEditOpen] = React.useState(false);
-  const [editing, setEditing] = React.useState<LLMProfile | null>(null);
-  const openEditor = React.useCallback((p: LLMProfile | null) => {
-    setEditing(p);
-    setEditOpen(true);
-  }, []);
+  const sheet = useFormSheetState<LLMProfile>();
 
   // 一个配置在卡片上显示的「是否正常」。没填 Key 的配置根本发不出请求，比熔断更该先说。
   const healthOf = React.useCallback(
@@ -838,7 +848,7 @@ export default function LLMPage() {
               </Badge>
             )}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => openEditor(null)}>
+          <Button size="sm" variant="outline" onClick={sheet.openCreate}>
             <PlusIcon /> {t("page.new")}
           </Button>
         </div>
@@ -860,11 +870,11 @@ export default function LLMPage() {
                   key={p.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => openEditor(p)}
+                  onClick={() => sheet.openEdit(p)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      openEditor(p);
+                      sheet.openEdit(p);
                     }
                   }}
                   className={cn(
@@ -930,6 +940,7 @@ export default function LLMPage() {
                       >
                         {p.is_default ? t("card.active") : t("card.activate")}
                       </Button>
+                      <DuplicateButton iconOnly onClick={() => sheet.openDuplicate(p)} />
                       <Button
                         size="icon"
                         variant="outline"
@@ -959,7 +970,14 @@ export default function LLMPage() {
         </TabsContent>
       </Tabs>
 
-      <ProfileSheet profile={editing} open={editOpen} onOpenChange={setEditOpen} onSaved={() => void load()} />
+      <ProfileSheet
+        mode={sheet.mode}
+        profile={sheet.source}
+        open={sheet.open}
+        onOpenChange={sheet.setOpen}
+        onSaved={() => void load()}
+        onDuplicate={sheet.openDuplicate}
+      />
       <PoolSheet open={poolOpen} onOpenChange={setPoolOpen} pool={pool} onReload={loadPool} />
     </div>
   );

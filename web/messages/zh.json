@@ -3315,6 +3315,7 @@
     "profile": {
       "titleNew": "新建模型配置",
       "titleEdit": "编辑：{name}",
+      "titleDuplicate": "复制：{name}",
       "activeBadge": "激活中",
       "descNew": "新建后不会自动激活，请在卡片上「设为激活」以启用。",
       "descEdit": "修改后点击保存；激活配置保存后对全部 Agent 立即生效。",
@@ -3854,5 +3855,9 @@
     "evidence": "证据",
     "rootCause": "根因分析",
     "remediation": "修复建议"
+  },
+  "formSheet": {
+    "duplicate": "复制",
+    "copyName": "{name}（副本）"
   }
 }

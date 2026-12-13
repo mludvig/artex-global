@@ -3315,6 +3315,7 @@
     "profile": {
       "titleNew": "모델 설정 새로 만들기",
       "titleEdit": "편집: {name}",
+      "titleDuplicate": "복제: {name}",
       "activeBadge": "활성",
       "descNew": "새로 만들어도 자동으로 활성화되지 않습니다. 카드에서 「활성으로 설정」을 눌러 사용하세요.",
       "descEdit": "수정한 뒤 저장을 누르세요. 활성 설정은 저장하면 모든 에이전트에 즉시 적용됩니다.",
@@ -3854,5 +3855,9 @@
     "evidence": "증거",
     "rootCause": "근본 원인 분석",
     "remediation": "수정 권고"
+  },
+  "formSheet": {
+    "duplicate": "복제",
+    "copyName": "{name} (사본)"
   }
 }

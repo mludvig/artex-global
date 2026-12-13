@@ -1871,6 +1871,9 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 		db.LLMProfile
 		APIKey    string `json:"api_key"`
 		Streaming *bool  `json:"streaming"`
+		// CopyAPIKeyFrom lets a duplicated profile reuse the source profile's stored
+		// key, which the UI never sees. Only honoured on create with a blank api_key.
+		CopyAPIKeyFrom *int64 `json:"copy_api_key_from"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeErr(w, 400, err.Error())
@@ -1878,6 +1881,14 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
+	if p.ID == 0 && p.APIKey == "" && body.CopyAPIKeyFrom != nil {
+		src, err := pg.ProfileByID(*body.CopyAPIKeyFrom)
+		if err != nil || src == nil {
+			writeErr(w, 400, fmt.Sprintf(trMsg(errLLMProfileNotFound), *body.CopyAPIKeyFrom))
+			return
+		}
+		p.APIKey = src.APIKey
+	}
 	p.Streaming = body.Streaming == nil || *body.Streaming
 	// 输出上限:负数无意义,归零(= 不发送该字段)。字段名开关只有 Chat Completions
 	// 用得上——anthropic 与 openai-responses 各自定死了字段名,存下来只会误导后续读者,

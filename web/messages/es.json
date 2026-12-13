@@ -3315,6 +3315,7 @@
     "profile": {
       "titleNew": "Nuevo perfil de modelo",
       "titleEdit": "Editar: {name}",
+      "titleDuplicate": "Duplicar: {name}",
       "activeBadge": "Activo",
       "descNew": "Un perfil nuevo no se activa automáticamente. Úselo haciendo clic en «Establecer como activo» en su tarjeta.",
       "descEdit": "Haga los cambios y pulse Guardar. Al guardar, el perfil activo se aplica a todos los agentes de inmediato.",
@@ -3854,5 +3855,9 @@
     "evidence": "Evidencias",
     "rootCause": "Análisis de causa raíz",
     "remediation": "Recomendaciones de corrección"
+  },
+  "formSheet": {
+    "duplicate": "Duplicar",
+    "copyName": "{name} (copia)"
   }
 }

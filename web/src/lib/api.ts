@@ -981,6 +981,7 @@ export const api = {
     base_url?: string;
     proxy?: string;
     api_key?: string; // blank on update keeps the existing key
+    copy_api_key_from?: number; // create only: reuse this profile's stored key when api_key is blank
     rate_per_second?: number;
     rate_per_minute?: number;
     context_window_k?: number;

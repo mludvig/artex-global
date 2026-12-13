@@ -3315,6 +3315,7 @@
     "profile": {
       "titleNew": "New model profile",
       "titleEdit": "Edit: {name}",
+      "titleDuplicate": "Duplicate: {name}",
       "activeBadge": "Active",
       "descNew": "A new profile isn't activated automatically. Use it by clicking \"Set active\" on its card.",
       "descEdit": "Make your changes, then click Save. Saving the active profile applies it to all agents immediately.",
@@ -3854,5 +3855,9 @@
     "evidence": "Evidence",
     "rootCause": "Root Cause Analysis",
     "remediation": "Remediation"
+  },
+  "formSheet": {
+    "duplicate": "Duplicate",
+    "copyName": "{name} (copy)"
   }
 }

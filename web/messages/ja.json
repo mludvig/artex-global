@@ -3315,6 +3315,7 @@
     "profile": {
       "titleNew": "モデル設定を新規作成",
       "titleEdit": "編集: {name}",
+      "titleDuplicate": "複製: {name}",
       "activeBadge": "有効",
       "descNew": "新規作成しても自動では有効になりません。カードの「有効に設定」を押して使用してください。",
       "descEdit": "変更したら保存を押してください。有効な設定は、保存するとすべてのエージェントに即座に適用されます。",
@@ -3854,5 +3855,9 @@
     "evidence": "証拠",
     "rootCause": "根本原因分析",
     "remediation": "修正の推奨事項"
+  },
+  "formSheet": {
+    "duplicate": "複製",
+    "copyName": "{name}（コピー）"
   }
 }
