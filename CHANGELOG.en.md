@@ -12,6 +12,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **Duplicate tasks and LLM profiles.** A Duplicate button on task rows, the task detail header and LLM profile cards opens a new form pre-filled from the original. A duplicated LLM profile reuses the original's stored API key.
 - **View and edit task settings.** A Settings button on task rows and the task detail header shows every setting the task was created with. Name, category, LLM chain, timeout, planner heartbeat and coverage can be changed while the task runs, without pausing it. A timed-out task can be given more time and resumed in the same step.
+- **`docker compose build artex` now compiles the binary.** `docker-compose.override.yml` selects a new `local` stage in the `Dockerfile` that builds the static frontend and the Go binary inside the build, with BuildKit cache mounts for the npm cache, the Go module cache and the Go build cache, so a rebuild after a small change recompiles only the affected packages. The `release` stage keeps the CI behaviour (copy the cross-compiled `dist/<arch>/artex`), so multi-arch release builds are unchanged.
 
 ### Localization (i18n)
 

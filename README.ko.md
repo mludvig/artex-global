@@ -128,6 +128,17 @@ docker compose up -d          # artex 이미지 + postgres 를 함께 기동
 
 > 실행은 `./artex` 를 직접 돌리지 말고 `start.sh`(Windows 는 `start.bat`)로 하십시오. 이 스크립트는 종료 코드에 따라 프로그램을 다시 띄우는 감시자이고, UI 의 "원클릭 업데이트"도 이 스크립트가 처리합니다.
 
+- **Docker 이미지를 소스에서 빌드:** `docker-compose.override.yml`(`docker compose` 가 자동으로 병합)이 `artex` 서비스를 Dockerfile 의 `local` 스테이지로 지정합니다. 이 스테이지가 빌드 안에서 정적 프런트엔드와 Go 바이너리를 컴파일하므로, 호스트에서 미리 빌드할 필요 없이 `docker compose build artex` 만으로 소스 변경이 이미지에 반영됩니다.
+
+  ```bash
+  docker compose build artex   # 프런트엔드 + 바이너리를 다시 컴파일하고 이미지에 태그
+  docker compose up -d         # 방금 빌드한 이미지로 기동
+  ```
+
+  > 이 파일은 자동으로 병합되므로, 새로 클론한 저장소의 첫 `docker compose up -d` 는 `ghcr.io/jiwoochris/artex-global` 를 받아오는 대신 소스에서 빌드합니다. 다시 받아오는 방식으로 돌아가려면 이 파일을 지우거나 이름을 바꾸십시오. 빌드 결과는 공개 이미지와 같은 이름으로 태그되므로 로컬 빌드가 공개 이미지를 가리며, `docker compose pull` 로 공개 이미지를 되돌릴 수 있습니다.
+
+  > BuildKit 캐시 마운트가 npm 캐시·Go 모듈 캐시·Go 빌드 캐시를 빌드 사이에 유지하므로, 작은 변경 후 재빌드는 영향을 받은 패키지만 다시 컴파일합니다(`docker builder prune` 으로 비웁니다). 바이너리는 버전 `dev` 로 빌드되어 UI 의 원클릭 자동 업데이트가 실행되지 않으므로, 내려받은 릴리스가 로컬 빌드를 덮어쓰지 않습니다. 실제 버전이 필요하면 `ARTEX_VERSION=$(git describe --tags --always) docker compose build artex` 를 쓰십시오.
+
 ---
 
 ## 설정

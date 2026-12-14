@@ -121,6 +121,17 @@ docker compose up -d          # brings up the artex image + postgres together
 
 > `./artex` を直接実行するのではなく、`start.sh`（Windows では `start.bat`）で起動してください。このスクリプトは、プログラムの終了コードに応じて再起動するスーパーバイザであり、UI の「ワンクリック更新」も処理します。
 
+- **Docker イメージをソースからビルド:** `docker-compose.override.yml`（`docker compose` が自動的にマージ）が `artex` サービスを Dockerfile の `local` ステージに向けます。このステージはビルド内で静的フロントエンドと Go バイナリをコンパイルするため、ホスト側で何もビルドせずに `docker compose build artex` だけでソースの変更が反映されます。
+
+  ```bash
+  docker compose build artex   # フロントエンド + バイナリを再コンパイルしてイメージにタグ付け
+  docker compose up -d         # ビルドしたイメージで起動
+  ```
+
+  > このファイルは自動的にマージされるため、クローン直後の最初の `docker compose up -d` は `ghcr.io/jiwoochris/artex-global` を取得する代わりにソースからビルドします。取得方式に戻すにはこのファイルを削除するか名前を変更してください。ビルドは公開イメージと同じ名前でタグ付けされるため、ローカルのビルドが公開イメージを隠します。`docker compose pull` で公開イメージに戻せます。
+
+  > BuildKit のキャッシュマウントが npm キャッシュ・Go モジュールキャッシュ・Go ビルドキャッシュをビルド間で保持するため、小さな変更後の再ビルドは影響を受けたパッケージだけを再コンパイルします（`docker builder prune` で消去）。バイナリはバージョン `dev` でビルドされるため UI のワンクリック更新は実行されず、ダウンロードしたリリースがローカルのビルドを上書きしません。実際のバージョンが必要な場合は `ARTEX_VERSION=$(git describe --tags --always) docker compose build artex` を使います。
+
 ---
 
 ## 設定

@@ -121,6 +121,17 @@ Upstream provides several methods: an install script (`./install.sh`), precompil
 
 > Launch with `start.sh` (`start.bat` on Windows) rather than running `./artex` directly. That script is a supervisor that restarts the program based on its exit code, and it also handles the UI's "one-click update."
 
+- **Build the Docker image from source:** `docker-compose.override.yml` (merged automatically by `docker compose`) points the `artex` service at the Dockerfile's `local` stage, which compiles the static frontend and the Go binary inside the build. Nothing has to be built on the host, and `docker compose build artex` picks up source changes instead of repackaging a precompiled binary.
+
+  ```bash
+  docker compose build artex   # recompile the frontend + binary and tag the image
+  docker compose up -d         # run the freshly built image
+  ```
+
+  > Because the override is merged automatically, a fresh clone builds from source on the first `docker compose up -d` instead of pulling `ghcr.io/jiwoochris/artex-global`; remove or rename the file to go back to pulling. The build tags the image with the same name as the published one, so your build shadows it — `docker compose pull` restores the published image.
+
+  > BuildKit cache mounts keep the npm cache, the Go module cache and the Go build cache between builds, so a rebuild after a small change recompiles only the affected packages (clear them with `docker builder prune`). The binary is built with version `dev`, which makes the UI's one-click self-update refuse to run so that a release download cannot overwrite your build; for a real version use `ARTEX_VERSION=$(git describe --tags --always) docker compose build artex`.
+
 ---
 
 ## Configuration

@@ -121,6 +121,17 @@ El proyecto original ofrece varios métodos: un script de instalación (`./insta
 
 > Arranque con `start.sh` (`start.bat` en Windows) en lugar de ejecutar `./artex` directamente. Ese script es un supervisor que reinicia el programa según su código de salida, y también gestiona la "actualización con un clic" de la interfaz.
 
+- **Compilar la imagen de Docker desde el código fuente:** `docker-compose.override.yml` (que `docker compose` combina automáticamente) apunta el servicio `artex` a la etapa `local` del Dockerfile, que compila el frontend estático y el binario de Go dentro de la compilación. No hay que compilar nada en el host, y `docker compose build artex` recoge los cambios del código en lugar de reempaquetar un binario precompilado.
+
+  ```bash
+  docker compose build artex   # recompila el frontend + el binario y etiqueta la imagen
+  docker compose up -d         # arranca la imagen recién compilada
+  ```
+
+  > Como el archivo se combina automáticamente, un clon nuevo compila desde el código en el primer `docker compose up -d` en lugar de descargar `ghcr.io/jiwoochris/artex-global`; elimine o renombre el archivo para volver a descargarla. La compilación etiqueta la imagen con el mismo nombre que la publicada, así que su compilación la oculta: `docker compose pull` restaura la imagen publicada.
+
+  > Los montajes de caché de BuildKit conservan entre compilaciones la caché de npm, la de módulos de Go y la de compilación de Go, de modo que una recompilación tras un cambio pequeño solo recompila los paquetes afectados (vacíalas con `docker builder prune`). El binario se compila con la versión `dev`, lo que hace que la actualización con un clic de la interfaz se niegue a ejecutarse y una descarga de versión no pueda sobrescribir su compilación; para una versión real use `ARTEX_VERSION=$(git describe --tags --always) docker compose build artex`.
+
 ---
 
 ## Configuración

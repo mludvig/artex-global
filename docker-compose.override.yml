@@ -1,0 +1,21 @@
+# Local build override — merged automatically by `docker compose`.
+#
+# It points the artex service at the Dockerfile stage that compiles the frontend and the Go binary inside the
+# build (target `local`), so `docker compose build artex` rebuilds the binary from the working tree instead of
+# repackaging a precompiled dist/<arch>/artex. BuildKit cache mounts keep the npm/Go module/Go build caches
+# between builds, so a rebuild only recompiles what changed; `docker builder prune` clears them.
+#
+# The build tags the image with the same name as the published one, so the locally built image shadows it and
+# `docker compose up -d` runs your build. `docker compose pull` brings the published image back.
+# To go back to pull-only behaviour, remove or rename this file.
+services:
+  artex:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: local
+      args:
+        # "dev" makes the UI's one-click self-update refuse to run, so a downloaded release never replaces a
+        # local build. For a comparable version (and a working update button):
+        #   ARTEX_VERSION=$(git describe --tags --always) docker compose build artex
+        ARTEX_VERSION: ${ARTEX_VERSION:-dev}
