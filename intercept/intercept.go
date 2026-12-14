@@ -533,7 +533,7 @@ func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 	if err != nil {
 		return Decision{
 			Action:  "ask",
-			Message: "拦截规则读取失败，按失败安全策略转人工确认：" + err.Error(),
+			Message: "Failed to read interception rules; escalating to human review under the fail-safe policy: " + err.Error(),
 		}, true
 	}
 	if len(rules) == 0 {

@@ -204,6 +204,22 @@ func seedPrompts(pg *db.DB) {
 	}
 }
 
+// upgradeLegacyPrompts replaces stored copies of retired built-in prompt texts
+// that named a fixed answer language (Chinese assistant prompt, Korean wrap-ups).
+// Only byte-identical copies are replaced; edited prompts are kept. Idempotent.
+func upgradeLegacyPrompts(pg *db.DB) {
+	if n, err := pg.ReplaceUnchangedPrompt(agent.LegacyDefaultAssistantPrompt, agent.DefaultAssistantPrompt, "built-in default updated (no fixed answer language)"); err != nil {
+		log.Printf("[prompts] upgrade assistant prompt failed: %v", err)
+	} else if n > 0 {
+		log.Printf("[prompts] upgraded the built-in assistant prompt for %d agent(s)", n)
+	}
+	if n, err := pg.ClearLegacyWrapupPrompts(agent.LegacyWrapupDefaults); err != nil {
+		log.Printf("[prompts] reset legacy wrap-up prompts failed: %v", err)
+	} else if n > 0 {
+		log.Printf("[prompts] reset %d stored legacy wrap-up prompt(s) to the built-in default", n)
+	}
+}
+
 // wireTools seeds the built-in tool catalog (idempotent, first-insert only so page
 // edits survive restart) and wires the DB tools table into the agent runtime: at
 // tool-assembly time each built-in tool is filtered by its agent binding / enabled
@@ -235,7 +251,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 	// bashInteractiveShellNote is appended to Bash's description ONLY for agents whose
 	// interactive_shell is on, so Bash points at shell_open for interactive programs
 	// without ever referencing a tool that isn't injected (§14.1/§14.2).
-	const bashInteractiveShellNote = "\n\n需要【交互输入】的程序（msfconsole / ssh 交互登录 / mysql、psql、python 等 REPL / 密码或 yes/no 提示 / nc 反弹 shell）不要用 Bash（它没有 stdin、会卡住），改用 shell_open 开交互会话（用完 shell_close）。一次性、非交互命令仍用 Bash。"
+	const bashInteractiveShellNote = "\n\nFor programs that need **interactive input** (msfconsole / interactive ssh login / REPLs such as mysql, psql, python / password or yes/no prompts / nc reverse shells), do not use Bash (it has no stdin and will hang); use shell_open to open an interactive session instead (shell_close it when done). One-off, non-interactive commands still use Bash."
 	agent.ToolResolve = func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool {
 		rows, err := pg.ListTools()
 		if err != nil {
@@ -297,7 +313,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 			}
 		}
 		if len(shellHints) > 0 {
-			note := "\n\n以下工具已安装在此 bash 环境中，可直接通过 Bash 调用：\n" + strings.Join(shellHints, "\n")
+			note := "\n\nThe following tools are installed in this bash environment and can be called directly via Bash:\n" + strings.Join(shellHints, "\n")
 			for i, t := range out {
 				if t.Name() == "Bash" {
 					out[i] = agent.DecorateTool(t, t.Description()+note, t.InputSchema())
