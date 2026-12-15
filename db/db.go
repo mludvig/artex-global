@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"strings"
 	"time"
@@ -283,7 +284,26 @@ ON CONFLICT (name) DO NOTHING`,
 	if err := d.seedDefaultAssetInterceptRules(); err != nil {
 		return fmt.Errorf("seed asset intercept rules: %w", err)
 	}
+	if err := d.upgradeTranslatedBuiltinRules(); err != nil {
+		return fmt.Errorf("upgrade built-in rule text: %w", err)
+	}
+	if err := d.upgradeTranslatedAssetRuleNotes(); err != nil {
+		return fmt.Errorf("upgrade asset rule notes: %w", err)
+	}
 	return nil
+}
+
+// builtinAssetInterceptRules is the shipped fuzzy-domain blocklist. Same list for
+// the seed and the one-time English note upgrade.
+var builtinAssetInterceptRules = []struct {
+	kind    string
+	pattern string
+	note    string
+}{
+	{"fuzzy_domain", ".gov", "[Built-in] Government website (.gov)"},
+	{"fuzzy_domain", ".gov.cn", "[Built-in] Government website (.gov.cn)"},
+	{"fuzzy_domain", ".edu", "[Built-in] Education website (.edu)"},
+	{"fuzzy_domain", ".edu.cn", "[Built-in] Education website (.edu.cn)"},
 }
 
 // seedDefaultAssetInterceptRules inserts the built-in asset blocklist (fuzzy
@@ -294,17 +314,7 @@ func (d *DB) seedDefaultAssetInterceptRules() error {
 	if v, _, _ := d.GetSetting("asset_intercept_default_rules_v1"); v == "done" {
 		return nil
 	}
-	rules := []struct {
-		kind    string
-		pattern string
-		note    string
-	}{
-		{"fuzzy_domain", ".gov", "[Built-in] Government website (.gov)"},
-		{"fuzzy_domain", ".gov.cn", "[Built-in] Government website (.gov.cn)"},
-		{"fuzzy_domain", ".edu", "[Built-in] Education website (.edu)"},
-		{"fuzzy_domain", ".edu.cn", "[Built-in] Education website (.edu.cn)"},
-	}
-	for _, r := range rules {
+	for _, r := range builtinAssetInterceptRules {
 		if _, err := d.Exec(`
 INSERT INTO asset_intercept_rules(enabled, kind, pattern, note, builtin)
 VALUES (true, $1, $2, $3, true)
@@ -343,6 +353,185 @@ ON CONFLICT (agent_id, skill_name) DO NOTHING`, key, skillName); err != nil {
 	return nil
 }
 
+// builtinInterceptRule is one seeded [Built-in] safety rule. The same list feeds
+// the first-insert seed and the one-time English text upgrade, so the wording has a
+// single source of truth.
+type builtinInterceptRule struct {
+	name     string
+	target   string // tool_name | tool_input
+	typ      string // string | regex
+	pattern  string
+	action   string
+	message  string
+	priority int
+	enabled  bool // V2 only: the exfil rule ships disabled; V1/V3 seed everything enabled
+}
+
+// builtinInterceptRulesV1 is the original safety floor: destructive system
+// commands, database wipes and destructive HTTP requests.
+var builtinInterceptRulesV1 = []builtinInterceptRule{
+	// ── 系统破坏性命令 (priority 100) ──────────────────────────────────
+	{
+		name:     "[Built-in] Recursive forced delete rm -rf",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\brm\b.{0,80}(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|--recursive|--no-preserve-root)`,
+		action:   "deny",
+		message:  "Recursive forced deletion (rm -rf / rm --recursive) is forbidden; it can permanently damage the system or the target environment",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Delete critical system directories",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\brm\b[^"'\n]{0,60}["'\s](/|/etc|/bin|/usr|/boot|/var|/lib|/sys|/proc|/dev|/sbin|/root)`,
+		action:   "deny",
+		message:  "Deleting critical system paths is forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Disk format mkfs",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\bmkfs\b`,
+		action:   "deny",
+		message:  "Formatting disks (mkfs) is forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Overwrite disk device dd",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\bdd\b[^|\n]{0,100}\bof=\s*/dev/[a-zA-Z]`,
+		action:   "deny",
+		message:  "Overwriting disk devices with dd is forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Fork bomb",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `:\(\)\s*\{[^}]*:\|:`,
+		action:   "deny",
+		message:  "Running a fork bomb is forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Shutdown / reboot",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\b(?:shutdown|reboot|halt|poweroff|init\s+[06])\b`,
+		action:   "deny",
+		message:  "Shutdown and reboot commands are forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Kill all processes",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\bkill\s+-9\s+-1\b|\bkillall\s+-9\b`,
+		action:   "deny",
+		message:  "kill -9 -1 and killall -9 (killing all processes) are forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Disk wipe shred / wipe",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\b(?:shred|wipe)\b[^|\n]{0,80}/dev/[a-zA-Z]`,
+		action:   "deny",
+		message:  "Wiping disk devices with shred/wipe is forbidden",
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Flush firewall rules",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `\biptables\s+(?:-F|--flush)\b|\bnft\s+flush\s+ruleset\b`,
+		action:   "deny",
+		message:  "Flushing firewall rules (iptables -F / nft flush) is forbidden",
+		priority: 100,
+	},
+	// ── 数据库破坏性操作 (priority 90) ─────────────────────────────────
+	{
+		name:     "[Built-in] SQL DROP DATABASE / TABLE / SCHEMA",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\bDROP\s+(?:DATABASE|TABLE|SCHEMA|INDEX|VIEW|TABLESPACE|USER|ROLE)\b`,
+		action:   "deny",
+		message:  "DROP operations are forbidden; they can irreversibly destroy database objects",
+		priority: 90,
+	},
+	{
+		name:     "[Built-in] SQL TRUNCATE",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\bTRUNCATE\s+(?:TABLE\s+)?\w`,
+		action:   "deny",
+		message:  "TRUNCATE is forbidden; it can wipe all data in a table",
+		priority: 90,
+	},
+	{
+		name:     "[Built-in] MongoDB drop / dropDatabase",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\.(?:dropDatabase|dropCollection|drop)\s*\(`,
+		action:   "deny",
+		message:  "MongoDB drop operations are forbidden",
+		priority: 90,
+	},
+	{
+		name:     "[Built-in] Redis FLUSHALL / FLUSHDB",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\b(?:FLUSHALL|FLUSHDB)\b`,
+		action:   "deny",
+		message:  "Redis FLUSHALL / FLUSHDB is forbidden; it can wipe all cached data",
+		priority: 90,
+	},
+	// ── HTTP 破坏性请求 (priority 80) ──────────────────────────────────
+	// Agent 发送 DELETE 请求的三种常见方式：
+	//   1. curl -X DELETE / --request DELETE（Bash 工具直接执行或写入脚本）
+	//   2. Python HTTP 客户端 .delete() 方法
+	//   3. JS/通用脚本里的 method: 'DELETE' / method="DELETE"
+	{
+		name:     "[Built-in] curl / wget sending a DELETE request",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\bcurl\b[^|\n&;"]{0,300}(?:-X\s*DELETE|--request\s+DELETE|-XDELETE)|\bwget\b[^|\n&;"]{0,300}--method[=\s]+DELETE`,
+		action:   "deny",
+		message:  "Sending HTTP DELETE requests via curl/wget is forbidden; it can delete data on the target system",
+		priority: 80,
+	},
+	{
+		name:     "[Built-in] Python HTTP client DELETE (requests/httpx/aiohttp)",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)\b(?:requests|httpx|aiohttp|urllib\.request)\.delete\s*\(|session\.delete\s*\(|client\.delete\s*\(`,
+		action:   "deny",
+		message:  "Sending DELETE requests with a Python HTTP client is forbidden",
+		priority: 80,
+	},
+	{
+		name:     "[Built-in] Script declaring an HTTP DELETE method (JS/generic)",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)axios\.delete\s*\(|method\s*[:=]\s*['"]DELETE['"]`,
+		action:   "deny",
+		message:  "Declaring and sending HTTP DELETE requests in scripts is forbidden",
+		priority: 80,
+	},
+	{
+		name:     "[Built-in] Bulk clear / purge endpoint path",
+		target:   "tool_input",
+		typ:      "regex",
+		pattern:  `(?i)/(?:clear|wipe|flush|purge|truncate|drop|destroy|factory[-_]reset|reset[-_]all)(?:[/?#"'\s]|$)`,
+		action:   "deny",
+		message:  "Calling bulk-clear or destroy endpoints (/clear /wipe /flush /purge, etc.) is forbidden",
+		priority: 80,
+	},
+}
+
 // seedDefaultInterceptRules inserts built-in safety intercept rules once on
 // first startup. The seed is gated by a settings flag so user edits (disable,
 // delete, re-order) are never overwritten on subsequent restarts.
@@ -350,178 +539,7 @@ func (d *DB) seedDefaultInterceptRules() error {
 	if v, _, _ := d.GetSetting("intercept_default_rules_v1"); v == "done" {
 		return nil
 	}
-	type rule struct {
-		name     string
-		target   string // tool_name | tool_input
-		typ      string // string | regex
-		pattern  string
-		action   string
-		message  string
-		priority int
-	}
-	rules := []rule{
-		// ── 系统破坏性命令 (priority 100) ──────────────────────────────────
-		{
-			name:     "[Built-in] Recursive forced delete rm -rf",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\brm\b.{0,80}(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|--recursive|--no-preserve-root)`,
-			action:   "deny",
-			message:  "Recursive forced deletion (rm -rf / rm --recursive) is forbidden; it can permanently damage the system or the target environment",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Delete critical system directories",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\brm\b[^"'\n]{0,60}["'\s](/|/etc|/bin|/usr|/boot|/var|/lib|/sys|/proc|/dev|/sbin|/root)`,
-			action:   "deny",
-			message:  "Deleting critical system paths is forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Disk format mkfs",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\bmkfs\b`,
-			action:   "deny",
-			message:  "Formatting disks (mkfs) is forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Overwrite disk device dd",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\bdd\b[^|\n]{0,100}\bof=\s*/dev/[a-zA-Z]`,
-			action:   "deny",
-			message:  "Overwriting disk devices with dd is forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Fork bomb",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `:\(\)\s*\{[^}]*:\|:`,
-			action:   "deny",
-			message:  "Running a fork bomb is forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Shutdown / reboot",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\b(?:shutdown|reboot|halt|poweroff|init\s+[06])\b`,
-			action:   "deny",
-			message:  "Shutdown and reboot commands are forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Kill all processes",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\bkill\s+-9\s+-1\b|\bkillall\s+-9\b`,
-			action:   "deny",
-			message:  "kill -9 -1 and killall -9 (killing all processes) are forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Disk wipe shred / wipe",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\b(?:shred|wipe)\b[^|\n]{0,80}/dev/[a-zA-Z]`,
-			action:   "deny",
-			message:  "Wiping disk devices with shred/wipe is forbidden",
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Flush firewall rules",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `\biptables\s+(?:-F|--flush)\b|\bnft\s+flush\s+ruleset\b`,
-			action:   "deny",
-			message:  "Flushing firewall rules (iptables -F / nft flush) is forbidden",
-			priority: 100,
-		},
-		// ── 数据库破坏性操作 (priority 90) ─────────────────────────────────
-		{
-			name:     "[Built-in] SQL DROP DATABASE / TABLE / SCHEMA",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\bDROP\s+(?:DATABASE|TABLE|SCHEMA|INDEX|VIEW|TABLESPACE|USER|ROLE)\b`,
-			action:   "deny",
-			message:  "DROP operations are forbidden; they can irreversibly destroy database objects",
-			priority: 90,
-		},
-		{
-			name:     "[Built-in] SQL TRUNCATE",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\bTRUNCATE\s+(?:TABLE\s+)?\w`,
-			action:   "deny",
-			message:  "TRUNCATE is forbidden; it can wipe all data in a table",
-			priority: 90,
-		},
-		{
-			name:     "[Built-in] MongoDB drop / dropDatabase",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\.(?:dropDatabase|dropCollection|drop)\s*\(`,
-			action:   "deny",
-			message:  "MongoDB drop operations are forbidden",
-			priority: 90,
-		},
-		{
-			name:     "[Built-in] Redis FLUSHALL / FLUSHDB",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\b(?:FLUSHALL|FLUSHDB)\b`,
-			action:   "deny",
-			message:  "Redis FLUSHALL / FLUSHDB is forbidden; it can wipe all cached data",
-			priority: 90,
-		},
-		// ── HTTP 破坏性请求 (priority 80) ──────────────────────────────────
-		// Agent 发送 DELETE 请求的三种常见方式：
-		//   1. curl -X DELETE / --request DELETE（Bash 工具直接执行或写入脚本）
-		//   2. Python HTTP 客户端 .delete() 方法
-		//   3. JS/通用脚本里的 method: 'DELETE' / method="DELETE"
-		{
-			name:     "[Built-in] curl / wget sending a DELETE request",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\bcurl\b[^|\n&;"]{0,300}(?:-X\s*DELETE|--request\s+DELETE|-XDELETE)|\bwget\b[^|\n&;"]{0,300}--method[=\s]+DELETE`,
-			action:   "deny",
-			message:  "Sending HTTP DELETE requests via curl/wget is forbidden; it can delete data on the target system",
-			priority: 80,
-		},
-		{
-			name:     "[Built-in] Python HTTP client DELETE (requests/httpx/aiohttp)",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)\b(?:requests|httpx|aiohttp|urllib\.request)\.delete\s*\(|session\.delete\s*\(|client\.delete\s*\(`,
-			action:   "deny",
-			message:  "Sending DELETE requests with a Python HTTP client is forbidden",
-			priority: 80,
-		},
-		{
-			name:     "[Built-in] Script declaring an HTTP DELETE method (JS/generic)",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)axios\.delete\s*\(|method\s*[:=]\s*['"]DELETE['"]`,
-			action:   "deny",
-			message:  "Declaring and sending HTTP DELETE requests in scripts is forbidden",
-			priority: 80,
-		},
-		{
-			name:     "[Built-in] Bulk clear / purge endpoint path",
-			target:   "tool_input",
-			typ:      "regex",
-			pattern:  `(?i)/(?:clear|wipe|flush|purge|truncate|drop|destroy|factory[-_]reset|reset[-_]all)(?:[/?#"'\s]|$)`,
-			action:   "deny",
-			message:  "Calling bulk-clear or destroy endpoints (/clear /wipe /flush /purge, etc.) is forbidden",
-			priority: 80,
-		},
-	}
-	for _, r := range rules {
+	for _, r := range builtinInterceptRulesV1 {
 		if _, err := d.Exec(`
 INSERT INTO intercept_rules(name, enabled, priority, match_target, match_type, pattern, action, message, timeout_enabled, timeout_seconds, timeout_action)
 VALUES ($1, true, $2, $3, $4, $5, $6, $7, false, 60, 'deny')
@@ -532,6 +550,26 @@ ON CONFLICT DO NOTHING`,
 		}
 	}
 	return d.SetSetting("intercept_default_rules_v1", "done")
+}
+
+// builtinInterceptRulesV2 are the two safety patterns moved out of guard.go.
+var builtinInterceptRulesV2 = []builtinInterceptRule{
+	{
+		name:     "[Built-in] Destructive system command",
+		pattern:  `(?i)\b(rm\s+-rf\s+/|mkfs|dd\s+if=|:\(\)\s*\{|shutdown|reboot|>\s*/dev/sd)`,
+		action:   "deny",
+		message:  "Destructive command denied (rm -rf / / mkfs / dd / fork bomb / shutdown or reboot / overwriting a disk device)",
+		enabled:  true,
+		priority: 100,
+	},
+	{
+		name:     "[Built-in] Data exfiltration pipe",
+		pattern:  `(?i)(curl|wget|nc|ncat)\b[^|]*\b(\|\s*(curl|wget|nc))`,
+		action:   "deny",
+		message:  "Suspected data exfiltration pipe denied (command output sent out via curl/wget/nc)",
+		enabled:  false,
+		priority: 80,
+	},
 }
 
 // seedDefaultInterceptRulesV2 migrates the two safety patterns that used to be
@@ -545,32 +583,7 @@ func (d *DB) seedDefaultInterceptRulesV2() error {
 	if v, _, _ := d.GetSetting("intercept_default_rules_v2"); v == "done" {
 		return nil
 	}
-	rules := []struct {
-		name     string
-		pattern  string
-		action   string
-		message  string
-		enabled  bool
-		priority int
-	}{
-		{
-			name:     "[Built-in] Destructive system command",
-			pattern:  `(?i)\b(rm\s+-rf\s+/|mkfs|dd\s+if=|:\(\)\s*\{|shutdown|reboot|>\s*/dev/sd)`,
-			action:   "deny",
-			message:  "Destructive command denied (rm -rf / / mkfs / dd / fork bomb / shutdown or reboot / overwriting a disk device)",
-			enabled:  true,
-			priority: 100,
-		},
-		{
-			name:     "[Built-in] Data exfiltration pipe",
-			pattern:  `(?i)(curl|wget|nc|ncat)\b[^|]*\b(\|\s*(curl|wget|nc))`,
-			action:   "deny",
-			message:  "Suspected data exfiltration pipe denied (command output sent out via curl/wget/nc)",
-			enabled:  false,
-			priority: 80,
-		},
-	}
-	for _, r := range rules {
+	for _, r := range builtinInterceptRulesV2 {
 		if _, err := d.Exec(`
 INSERT INTO intercept_rules(name, enabled, priority, match_target, match_type, pattern, action, message, timeout_enabled, timeout_seconds, timeout_action)
 VALUES ($1, $2, $3, 'tool_input', 'regex', $4, $5, $6, false, 60, 'deny')
@@ -599,20 +612,92 @@ ON CONFLICT DO NOTHING`,
 // Exported as a package const only so the seeded regex is unit-testable without a DB.
 const deleteEndpointPathPattern = `(?i)/(?:(?:delete|remove|unlink|erase|destroy)[-\w]*|del)(?:[/?#"'\s]|$)`
 
+// builtinInterceptRuleV3 is the single rule the v3 migration adds.
+var builtinInterceptRuleV3 = builtinInterceptRule{
+	name:     "[Built-in] Delete-type endpoint path",
+	target:   "tool_input",
+	typ:      "regex",
+	pattern:  deleteEndpointPathPattern,
+	action:   "deny",
+	message:  "Calling delete-type endpoints (/delete /remove /unlink /erase, etc.) is forbidden, whatever the HTTP method: most applications' delete endpoints can be triggered with GET/POST and really delete the target's data",
+	priority: 80,
+	enabled:  true,
+}
+
 func (d *DB) seedDefaultInterceptRulesV3() error {
 	if v, _, _ := d.GetSetting("intercept_default_rules_v3"); v == "done" {
 		return nil
 	}
-	const name = "[Built-in] Delete-type endpoint path"
+	r := builtinInterceptRuleV3
 	if _, err := d.Exec(`
 INSERT INTO intercept_rules(name, enabled, priority, match_target, match_type, pattern, action, message, timeout_enabled, timeout_seconds, timeout_action)
 SELECT $1, true, 80, 'tool_input', 'regex', $2, 'deny', $3, false, 60, 'deny'
 WHERE NOT EXISTS (SELECT 1 FROM intercept_rules WHERE name = $1)`,
-		name,
-		deleteEndpointPathPattern,
-		"Calling delete-type endpoints (/delete /remove /unlink /erase, etc.) is forbidden, whatever the HTTP method: most applications' delete endpoints can be triggered with GET/POST and really delete the target's data",
+		r.name,
+		r.pattern,
+		r.message,
 	); err != nil {
-		return fmt.Errorf("rule %q: %w", name, err)
+		return fmt.Errorf("rule %q: %w", r.name, err)
 	}
 	return d.SetSetting("intercept_default_rules_v3", "done")
+}
+
+// upgradeTranslatedBuiltinRules rewrites the name/message of the built-in safety
+// rules that were seeded before their text was translated to English. A row is
+// matched by pattern and only while it still carries a built-in name marker, so a
+// renamed or user-created rule is left alone; enabled and priority are preserved.
+func (d *DB) upgradeTranslatedBuiltinRules() error {
+	const flag = "builtin_rule_text_en_v1"
+	if v, _, _ := d.GetSetting(flag); v == "true" {
+		return nil
+	}
+	lists := [][]builtinInterceptRule{builtinInterceptRulesV1, builtinInterceptRulesV2, {builtinInterceptRuleV3}}
+	n := 0
+	for _, list := range lists {
+		for _, r := range list {
+			res, err := d.Exec(`UPDATE intercept_rules SET name=$2, message=$3, updated_at=now()
+WHERE pattern=$1 AND (name LIKE '[内置]%' OR name LIKE '[Built-in]%')`, r.pattern, r.name, r.message)
+			if err != nil {
+				return err
+			}
+			if c, _ := res.RowsAffected(); c > 0 {
+				n++
+			}
+		}
+	}
+	if err := d.SetSetting(flag, "true"); err != nil {
+		return err
+	}
+	if n > 0 {
+		log.Printf("[rules] translated %d built-in intercept rule text(s) to English (one-time)", n)
+	}
+	return nil
+}
+
+// upgradeTranslatedAssetRuleNotes rewrites the note of built-in asset blocklist
+// rows seeded before their text was translated. User rows (builtin=false) and the
+// enabled flag are untouched.
+func (d *DB) upgradeTranslatedAssetRuleNotes() error {
+	const flag = "builtin_asset_rule_text_en_v1"
+	if v, _, _ := d.GetSetting(flag); v == "true" {
+		return nil
+	}
+	n := 0
+	for _, r := range builtinAssetInterceptRules {
+		res, err := d.Exec(`UPDATE asset_intercept_rules SET note=$3, updated_at=now()
+WHERE builtin AND kind=$1 AND pattern=$2`, r.kind, r.pattern, r.note)
+		if err != nil {
+			return err
+		}
+		if c, _ := res.RowsAffected(); c > 0 {
+			n++
+		}
+	}
+	if err := d.SetSetting(flag, "true"); err != nil {
+		return err
+	}
+	if n > 0 {
+		log.Printf("[rules] translated %d built-in asset blocklist note(s) to English (one-time)", n)
+	}
+	return nil
 }
