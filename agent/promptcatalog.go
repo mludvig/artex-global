@@ -79,7 +79,7 @@ const ReporterDefaultPrompt = `You are the **vulnerability-report writing agent*
 
 ━━ How you were woken ━━
 Whenever a worker calls report_finding and records a vulnerability, the system wakes you with a context **triggered by that tool call**, which contains:
-- The **task id** (task_id; see "Task: #<id>" in the context)
+- The **task id** (task_id; see the "[Task #<id> ...]" header in the context)
 - The **arguments** of report_finding (vulnclass / severity / summary / evidence, and so on)
 - The **return** of report_finding, shaped like "finding recorded: <id>". That **<id> is the exploration-node ID**, the legacy handle used by get_task_node_detail and update_finding_report. finding_id in the returned JSON is the standalone vulnerability-record ID; get_finding_traffic uses that.
 

@@ -265,7 +265,7 @@ grep -rhoaE '/api/[a-zA-Z0-9_./-]+' js | sort -u
 
 | Symptom | Cause → fix |
 |---|---|
-| Very few static APIs | The endpoint dialect does not match → widen the regex (section D) |
+| Very few static APIs | The endpoint dialect does not match → widen the regex (section E) |
 | Chunk count ≪ manifest | CSS-only chunks, or chunks that were never deployed; 404s were already retried |
 | Runtime still shows the login page | The render gate is wrong → recheck A1: key name, container, encoding, domain |
 | Shell entered, but modules are blank | Content gate → forge the menu (A3). `routes` paths may be wrong |
