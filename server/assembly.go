@@ -220,6 +220,82 @@ func upgradeLegacyPrompts(pg *db.DB) {
 	}
 }
 
+// reseedTranslatedPrompts appends the English code default as a new prompt version
+// for built-in agents whose current prompt is still their first seeded version —
+// i.e. the pre-translation text nobody has edited. One-time and flag-guarded; a
+// prompt the user changed differs from version 1 and is left alone.
+func reseedTranslatedPrompts(pg *db.DB) {
+	const flag = "builtin_prompt_text_en_v1"
+	if v, _, _ := pg.GetSetting(flag); v == "true" {
+		return
+	}
+	n, failed := 0, false
+	for key, tmpl := range agent.AllBuiltinPromptDefaults() {
+		a, err := pg.GetAgentByKey(key)
+		if err != nil || a == nil {
+			continue
+		}
+		changed, err := pg.SavePromptIfUnchangedFromFirstVersion(a.ID, tmpl, "Built-in default translated to English", "system")
+		if err != nil {
+			log.Printf("[prompts] translated reseed %s failed: %v", key, err)
+			failed = true
+			continue
+		}
+		if changed {
+			n++
+		}
+	}
+	if failed { // leave the flag unset so the next startup retries
+		return
+	}
+	if err := pg.SetSetting(flag, "true"); err != nil {
+		log.Printf("[prompts] set %s failed: %v", flag, err)
+		return
+	}
+	if n > 0 {
+		log.Printf("[prompts] reseeded %d built-in prompt(s) with the English default (one-time)", n)
+	}
+}
+
+// upgradeTranslatedConversationAgentLabels rewrites the seeded name/description of
+// the reporter and retester agents. Their seed flags are set on first run and the
+// rows are non-builtin, so seedBuiltins' ON CONFLICT refresh never reaches them and
+// the initial Korean/Chinese labels survived the code translation. Only a row still
+// carrying the exact legacy name is rewritten — a user rename is kept.
+func upgradeTranslatedConversationAgentLabels(pg *db.DB) {
+	const flag = "conversation_agent_label_en_v1"
+	if v, _, _ := pg.GetSetting(flag); v == "true" {
+		return
+	}
+	labels := []struct{ key, legacyName, name, desc string }{
+		{"reporter", "보고서 작성", reporterAgentName, reporterAgentDescription},
+		{"retester", "漏洞复测", retesterAgentName, retesterAgentDescription},
+	}
+	n, failed := 0, false
+	for _, l := range labels {
+		res, err := pg.Exec(`UPDATE agents SET name=$3, description=$4
+WHERE key=$1 AND name=$2 AND builtin=false`, l.key, l.legacyName, l.name, l.desc)
+		if err != nil {
+			log.Printf("[agents] translate %s label failed: %v", l.key, err)
+			failed = true
+			continue
+		}
+		if c, _ := res.RowsAffected(); c > 0 {
+			n++
+		}
+	}
+	if failed {
+		return
+	}
+	if err := pg.SetSetting(flag, "true"); err != nil {
+		log.Printf("[agents] set %s failed: %v", flag, err)
+		return
+	}
+	if n > 0 {
+		log.Printf("[agents] translated %d seeded conversation agent label(s) to English (one-time)", n)
+	}
+}
+
 // wireTools seeds the built-in tool catalog (idempotent, first-insert only so page
 // edits survive restart) and wires the DB tools table into the agent runtime: at
 // tool-assembly time each built-in tool is filtered by its agent binding / enabled

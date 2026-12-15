@@ -748,6 +748,31 @@ func (d *DB) CurrentPrompt(agentID int64) (string, error) {
 	return tmpl.String, err
 }
 
+// SavePromptIfUnchangedFromFirstVersion appends tmpl as a new prompt version and
+// makes it current, but only when the agent's current prompt is still byte-identical
+// to its oldest stored version — i.e. nobody ever edited it away from the seeded
+// default (version 1 is the first seeded text). A prompt the user edited differs
+// from version 1 and is left alone. Reports whether a version was written.
+func (d *DB) SavePromptIfUnchangedFromFirstVersion(agentID int64, tmpl, note, by string) (bool, error) {
+	var curText, firstText string
+	err := d.QueryRow(`SELECT cur.template_text,
+       (SELECT template_text FROM agent_prompts WHERE agent_id=$1 ORDER BY version, id LIMIT 1)
+FROM agents a JOIN agent_prompts cur ON cur.id=a.current_prompt_id WHERE a.id=$1`, agentID).Scan(&curText, &firstText)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if curText != firstText || curText == tmpl {
+		return false, nil
+	}
+	if _, err := d.SavePrompt(agentID, tmpl, note, by); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // SeedPromptIfEmpty writes the code-default template as the agent's first prompt
 // version ONLY when it has none yet (current_prompt_id IS NULL). Mirrors
 // SeedTool's first-insert-only philosophy: a user's edited prompt is never

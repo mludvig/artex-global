@@ -11,6 +11,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -506,6 +507,49 @@ func (s *Server) seedOrchestrationTools() {
 	// 注：pentest 的默认工具绑定无需迁移——BuiltinToolSeeds 在全新初始化时就把
 	// list_assets/insert_assets/report_finding/list_findings/list_companies 连同
 	// pentest 一起 seed 好了（项目尚无旧库，不做迁移）。
+}
+
+// refreshTranslatedToolDescriptions pushes the English description of every
+// built-in tool into rows seeded before the translation. SeedTool is first-insert
+// only and the DB copy is what the model actually reads (DecorateTool prefers it),
+// so an old DB would keep serving the Chinese text otherwise. Only the description
+// is replaced — schema, bindings and the enabled flag are untouched, because
+// several migrations extend seeded schemas after insert. Custom (system=false) rows
+// are never touched. One-time and flag-guarded; the flag is left unset on error so
+// the next startup retries.
+func (s *Server) refreshTranslatedToolDescriptions() {
+	const flag = "tool_desc_en_v1"
+	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
+		return
+	}
+	type toolDesc struct{ key, desc string }
+	var all []toolDesc
+	for _, t := range agent.BuiltinToolSeeds() {
+		all = append(all, toolDesc{t.Key, t.Desc})
+	}
+	for _, t := range traffic.SeedToolMetas() {
+		all = append(all, toolDesc{t.Name(), t.Description()})
+	}
+	core := append(s.orchestrationTools(), s.platformTools()...)
+	core = append(core, s.findingRetestTools()...)
+	for _, t := range core {
+		all = append(all, toolDesc{t.Name(), t.Description()})
+	}
+	failed := false
+	for _, td := range all {
+		if err := s.m.pg.RefreshToolDescription(td.key, td.desc); err != nil {
+			log.Printf("[tools] translate description %s failed: %v", td.key, err)
+			failed = true
+		}
+	}
+	if failed {
+		return
+	}
+	if err := s.m.pg.SetSetting(flag, "true"); err != nil {
+		log.Printf("[tools] set %s failed: %v", flag, err)
+		return
+	}
+	log.Printf("[tools] refreshed %d built-in tool description(s) with the English default (one-time)", len(all))
 }
 
 // refreshBuiltinToolSchemas propagates code schema/description changes on the

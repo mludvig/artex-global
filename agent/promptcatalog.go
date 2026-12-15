@@ -122,3 +122,13 @@ func BuiltinPromptSeeds() map[string]string {
 		"pentest":   pentestDefaultTmpl,
 	}
 }
+
+// AllBuiltinPromptDefaults returns every agent whose prompt body has a code
+// default, including the two seeded conversation agents (reporter, retester) that
+// BuiltinPromptSeeds omits because they are not among the six editable built-ins.
+func AllBuiltinPromptDefaults() map[string]string {
+	m := BuiltinPromptSeeds()
+	m["reporter"] = ReporterDefaultPrompt
+	m["retester"] = RetesterDefaultPrompt
+	return m
+}

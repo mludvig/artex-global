@@ -202,6 +202,11 @@ func (s *Server) findingRetestTools() []actool.CoreTool {
 	}
 }
 
+const (
+	retesterAgentName        = "Vulnerability Retest"
+	retesterAgentDescription = "Launched manually from a finding's detail view; reads the original evidence and saves an independent retest conclusion."
+)
+
 // Seed the editable agent atomically, without an automatic discovery trigger.
 // Once seeded, user edits/deletion survive restarts; a pre-existing key is kept.
 func (s *Server) seedFindingRetester() error {
@@ -232,8 +237,8 @@ func (s *Server) seedFindingRetester() error {
 	}
 	var id int64
 	err = tx.QueryRow(`INSERT INTO agents(key,name,description,role,builtin,enabled)
-	VALUES ($1,'Vulnerability Retest','Launched manually from a finding''s detail view; reads the original evidence and saves an independent retest conclusion.','assistant',false,true)
-	ON CONFLICT (key) DO NOTHING RETURNING id`, db.FindingRetestAgentKey).Scan(&id)
+	VALUES ($1,$2,$3,'assistant',false,true)
+	ON CONFLICT (key) DO NOTHING RETURNING id`, db.FindingRetestAgentKey, retesterAgentName, retesterAgentDescription).Scan(&id)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

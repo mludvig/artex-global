@@ -91,6 +91,15 @@ ON CONFLICT (key) DO UPDATE
 	return err
 }
 
+// RefreshToolDescription pushes a code-default description into an already-seeded
+// system tool row, leaving its schema, bindings and enabled flag untouched.
+// SeedTool is first-insert-only, so a description translation never reaches an old
+// row otherwise — and the DB copy is what DecorateTool shows the model.
+func (d *DB) RefreshToolDescription(key, desc string) error {
+	_, err := d.Exec(`UPDATE tools SET description=$2, updated_at=now() WHERE key=$1 AND system`, key, desc)
+	return err
+}
+
 // RefreshToolDefaults updates a system tool's model-facing description + schema to the
 // code defaults, PRESERVING the user's agent binding + enabled flag. Used by one-time
 // migrations to propagate a code schema change (SeedTool is first-insert-only, so a new
