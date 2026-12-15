@@ -44,9 +44,9 @@ func TestRefreshToolDescription(t *testing.T) {
 		t.Fatalf("bindings/enabled must be preserved, got enabled=%v agents=%v", got.Enabled, got.Agents)
 	}
 
-	// A custom (system=false) tool with the same key suffix must not be rewritten.
+	// A custom (system=false) tool must not be rewritten.
 	custom := "t_tool_tr_custom_" + suffix
-	if err := d.UpsertToolForce(custom, "custom description", nil, agents); err != nil {
+	if err := d.CreateCustomTool(&Tool{Key: custom, Description: "custom description", Agents: []string{"worker"}, Kind: "command"}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM tools WHERE key=$1`, custom) })
