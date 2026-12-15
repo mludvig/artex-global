@@ -2849,6 +2849,7 @@
     "live": "实时",
     "custom": "自定义",
     "emptyStart": "开始和「{agent}」对话",
+    "emptyStartDefaultAgent": "Agent",
     "turnsTooltip": "agent 循环轮次（模型调用次数）",
     "turnsCount": "{turns} 轮",
     "loadEarlierHint": "向上滚动加载更早的消息…",

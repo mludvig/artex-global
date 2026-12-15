@@ -2849,6 +2849,7 @@
     "live": "실시간",
     "custom": "사용자 지정",
     "emptyStart": "「{agent}」와(과) 대화를 시작하세요",
+    "emptyStartDefaultAgent": "에이전트",
     "turnsTooltip": "에이전트 반복 횟수(모델 호출 횟수)",
     "turnsCount": "{turns}회",
     "loadEarlierHint": "위로 스크롤하면 이전 메시지를 불러옵니다…",

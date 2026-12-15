@@ -52,6 +52,13 @@ const REPORT_HEADING_KEYS: Record<string, string> = {
   证据: "evidence",
   根因分析: "rootCause",
   修复建议: "remediation",
+  Overview: "overview",
+  Impact: "impact",
+  "Affected scope": "scope",
+  "Reproduction steps": "reproduce",
+  Evidence: "evidence",
+  "Root cause": "rootCause",
+  Remediation: "remediation",
 };
 
 export function useBuiltinLabels() {

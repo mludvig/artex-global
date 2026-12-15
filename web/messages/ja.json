@@ -2849,6 +2849,7 @@
     "live": "リアルタイム",
     "custom": "カスタム",
     "emptyStart": "「{agent}」との会話を始めましょう",
+    "emptyStartDefaultAgent": "エージェント",
     "turnsTooltip": "エージェントの反復回数(モデル呼び出し回数)",
     "turnsCount": "{turns}回",
     "loadEarlierHint": "上にスクロールすると以前のメッセージを読み込みます…",
