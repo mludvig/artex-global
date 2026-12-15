@@ -8,8 +8,7 @@ the global (multilingual) edition. Contribution scope, legal responsibility, and
 [CONTRIBUTING.en.md](CONTRIBUTING.en.md); user-facing guidance lives in [README.md](README.md).
 This document therefore focuses solely on **how that policy is actually enforced**.
 
-The core goal of the localization can be summed up in one sentence: **preserve the original's
-judgment performance exactly, while translating only the user-facing output into the selected language (English by default)**. That
+The core goal of the localization can be summed up in one sentence: **the agents' reasoning prompts are English (translated from Chinese, and not re-benchmarked after translation), and user-facing output is forced into the selected language (English by default)**. That
 boundary is easy to blur every time upstream updates, so the procedures and checks below prevent
 translation drift.
 
@@ -39,9 +38,13 @@ The deliverables fall into three groups.
 The following assets keep their original language (Chinese or English) and are not translated. When
 an upstream change touches these assets, **apply it as is, without translating**.
 
-- **The agent's internal reasoning prompts (the "brain" body).** These are the behavioral-instruction
-  bodies in `agent/promptcatalog.go` and the DB seed `agent_prompts`. The behavior was benchmarked
-  against the original (Chinese), so translating it introduces drift in the agent's judgment.
+- **The agent's internal reasoning prompts (the "brain" body) are English.** These are the behavioral-instruction
+  bodies in `agent/promptcatalog.go` (and the same text once seeded into `agent_prompts`). They were
+  translated from the original Chinese and were **not** re-benchmarked afterwards, so judgment quality
+  may differ from the benchmarked Chinese prompts. Keep new prompt text in English, and do not name an
+  answer language in it (`langDirective` sets the output language). When upstream changes a Chinese
+  prompt, translate that change into English instead of copying the Chinese in. Stored DB prompts that
+  an operator has edited are left alone.
 - **Strings that serve both as display and as agent input.** Some text that appears on the activity
   timeline while also being fed back as planner/reporter input context (task-abort reasons,
   interception-block messages, traffic-evidence helpers, and so on) is kept in the original, because
@@ -99,8 +102,9 @@ git log --name-status --oneline d003372..upstream/main
 
 The classification criteria are as follows.
 
-- If `agent/promptcatalog.go` / the `agent_prompts` seed, or the display-and-input strings of
-  section 2, changed → **apply as is, without translating**.
+- If `agent/promptcatalog.go` / the `agent_prompts` seed changed → **translate the new Chinese into English**
+  and do not name an answer language. Do not copy the Chinese prompt in. Display-and-input strings of
+  section 2 that the code matches on → **apply as is, without translating**.
 - If Go backend logic (`db/`, `llmrec/`, `server/`, and so on) changed → apply the logic as is, but
   check for **newly introduced user-facing strings** (`writeErr`, and the like) and translate those
   into Korean constants.
@@ -170,17 +174,17 @@ Baseline (2026-10-05): `ko leaf keys = 2950`, `zh leaf keys = 2950`, `key symdif
 `ko vals w/CJK = 0`. The key count can grow as upstream changes are applied, but ko and zh must always
 be equal, and `key symdiff` and `ko vals w/CJK` must always be 0.
 
-### 5.2 Confirm that brain assets keep their original language
+### 5.2 Confirm that prompt bodies stay English
 
-The brain body keeps the original Chinese, so if the **count of Han-character lines drops to 0** in
-the check below, that is a signal that the brain was accidentally translated and contaminated.
+The prompt bodies are English. Han left in `promptcatalog.go` should be comments only, so a **rise**
+in the count below means Chinese leaked back into a prompt (or a comment).
 
 ```bash
 python3 -c "import re; han=re.compile(r'[㐀-鿿]'); t=open('agent/promptcatalog.go').read(); print('promptcatalog.go CJK lines =', sum(1 for l in t.splitlines() if han.search(l)))"
 ```
 
-Baseline (2026-10-05): `promptcatalog.go CJK lines = 70`. If this number drops sharply, check whether
-the brain body was translated.
+Baseline (2026-12-15): `promptcatalog.go CJK lines = 6` (comments only). If this number rises, check
+whether a prompt string picked up Chinese again. The prompts were not re-benchmarked after translation.
 
 ### 5.3 Make sure no original language leaks into the build output
 

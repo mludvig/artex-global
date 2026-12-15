@@ -37,15 +37,15 @@ user who runs it. This repository is provided "AS IS."
 
 ## Localization policy
 
-The reason this repository exists is to **preserve the original
-[Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) (currently unreachable, checked 2026-10) judgment performance exactly while
-changing only the user-facing output to Korean**. Translation contributions that depart from
-this policy can degrade performance, so we do not accept them.
+The reason this repository exists is to **ship the product in several languages while keeping the
+agents' reasoning prompts in English**. Those prompts were translated from Chinese and were not
+re-benchmarked afterwards, so do not "restore" them to Chinese to chase the old benchmark, and do not
+add answer-language clauses to them.
 
-- **Do not translate the agent's internal reasoning prompts (the behavior-instruction body).**
-  The behavior benchmarked in the original language (Chinese) must be preserved. This body
-  lives in `agent/promptcatalog.go` and the DB seed (`agent_prompts`). Translating it causes
-  drift in the agent's judgment.
+- **Keep the agent's internal reasoning prompts in English.** They live in
+  `agent/promptcatalog.go` and, once seeded, in `agent_prompts`. They were translated from Chinese
+  and were not re-benchmarked after translation. Do not put Chinese back, and do not name an answer
+  language in a prompt; `langDirective()` chooses the output language.
 - **Only user-facing output is forced into the selected language (English by default).** This covers detection findings
   (`report_finding`), fact summaries (`record_fact`), the final report, and chat responses.
   The enforcement is a code-fixed tail called `langDirective()` in `agent/prompt.go`, appended
@@ -57,11 +57,11 @@ this policy can degrade performance, so we do not accept them.
   easy to compare against. Korean translations are filled into `web/messages/ko.json`.
 - When you translate a new UI string, do not hard-code it; add it as a key in the message files.
 - **The output-language enforcement is a prompt nudge, not a hard cap.** `langDirective()`
-  **instructs** the model to output Korean; it does not force-lock the language. Korean fidelity
-  therefore varies with the model's capability, the role, and the context. Use a capable
+  **instructs** the model to use the selected display language; it does not force-lock the language.
+  Fidelity therefore varies with the model's capability, the role, and the context. Use a capable
   (frontier-class) model when you verify localization changes. Cheap or small models can revert
-  reports and summaries to the original language (Chinese), so do not judge whether a translation
-  is applied correctly from a cheap model's output alone. The `max_tokens` pitfall when using
+  reports and summaries to another language (often Chinese or English), so do not judge whether a
+  translation is applied correctly from a cheap model's output alone. The `max_tokens` pitfall when using
   OpenAI-family models is covered in the
   [README's "Model selection and output language" section](README.md#model-selection-and-output-language).
 - **The procedure for keeping up with upstream changes is in the maintainer document.** When
