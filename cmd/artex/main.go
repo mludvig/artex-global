@@ -112,7 +112,9 @@ func run() int {
 		skillDir = abs
 	}
 	log.Printf("[config] skill directory: %s", skillDir)
-	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
+	keyDir := config.KeyDir()
+	log.Printf("[config] key directory: %s", keyDir)
+	srv := server.New(ctx, mgr, skillDir, *dataDir, keyDir)
 	srv.WarnIfExposed(*addr)
 	httpSrv := &http.Server{
 		Addr:              *addr,

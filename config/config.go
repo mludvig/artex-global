@@ -135,6 +135,22 @@ func isGoRunDir(dir string) bool {
 	return false
 }
 
+// KeyDir returns the directory holding the JWT signing key (jwt.key), with
+// precedence:
+//
+//	env ARTEX_KEY_DIR  >  BaseDir()
+//
+// The key must survive container recreation: a fresh key invalidates every
+// existing console session. It must also stay out of the data root, which is
+// agent-readable/writable, so deployments point this at a separate persisted
+// mount (compose uses /app/secrets).
+func KeyDir() string {
+	if v := strings.TrimSpace(os.Getenv("ARTEX_KEY_DIR")); v != "" {
+		return v
+	}
+	return BaseDir()
+}
+
 // Path returns the config file path. Resolution order:
 //  1. env ARTEX_CONFIG (explicit override)
 //  2. ./config.json in the current working directory (running from the project

@@ -1,5 +1,6 @@
 # backend
 /data/
+/secrets/
 *.db
 *.db-wal
 *.db-shm

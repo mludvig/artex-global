@@ -39,6 +39,9 @@ services:
       # Server-side default output language (en·ko·zh·es·ja). English when empty. For agent output and error messages
       # the "Display language" on the Settings screen takes precedence; the server console log follows only this value.
       ARTEX_LANG: ${ARTEX_LANG:-}
+      # Directory holding the JWT signing key. Mounted from ./secrets below so console sessions survive
+      # container recreation; a regenerated key logs everyone out. Keep it out of ./data, which agents can read.
+      ARTEX_KEY_DIR: ${ARTEX_KEY_DIR:-/app/secrets}
     ports:
       # By default this is published only on the host's 127.0.0.1. For direct access from other machines, set
       # ARTEX_BIND=0.0.0.0 in .env, but first be sure to finish the initial setup (admin password) and,
@@ -46,9 +49,12 @@ services:
       - "${ARTEX_BIND:-127.0.0.1}:8787:8787"
       - "127.0.0.1:8788:8788"
     volumes:
-      # Bind the data directory (holds jwt.key, SQLite, etc.) to data/ in the project root.
+      # Bind the data directory (SQLite, task output, etc.) to data/ in the project root.
       # You can inspect and back it up directly on the host, and it survives recreating the container.
       - ./data:/app/data
+      # JWT signing key. Persisted separately from data/ so it survives recreation but stays out of the
+      # agent-readable workspace. Losing it invalidates all existing console sessions.
+      - ./secrets:/app/secrets
       # Mount skills from the project root into the container (overrides the /app/skills baked into the image).
       # When you edit a skill there is no need to rebuild the image; the container reads these host files directly.
       - ./skills:/app/skills
