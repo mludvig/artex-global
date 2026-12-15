@@ -59,7 +59,7 @@ describe("useAgentLabels reporter", () => {
   const labels = labelsOf(useAgentLabels);
 
   it("시드 값일 때만 번역 조회한다", () => {
-    expect(labels.name({ key: "reporter", name: "보고서 작성" })).toBe(ko.builtinAgents.reporter.name);
+    expect(labels.name({ key: "reporter", name: "Report Writing" })).toBe(ko.builtinAgents.reporter.name);
     expect(labels.name({ key: "reporter", name: "내 보고서" })).toBe("내 보고서");
     expect(labels.description({ key: "reporter", description: "내 설명" })).toBe("내 설명");
   });

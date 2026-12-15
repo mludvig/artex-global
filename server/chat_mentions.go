@@ -34,8 +34,8 @@ const (
 // chatMentionKinds)과 에이전트 입력(ref.Name, composeChatMentionMessage 안)은
 // 중국어 라벨을 그대로 유지한다 — 프론트 멘션 칩 표시 i18n(F30)과 분리된 별건.
 var chatMentionKindLabel = map[string]string{
-	"finding": "취약점", "asset": "자산", "company": "기업", "endpoint": "엔드포인트",
-	"ip": "IP", "app": "앱", "root_domain": "도메인", "subdomain": "서브도메인", "service": "서비스",
+	"finding": "finding", "asset": "asset", "company": "company", "endpoint": "endpoint",
+	"ip": "IP", "app": "app", "root_domain": "domain", "subdomain": "subdomain", "service": "service",
 }
 
 // The visible token survives drafts, uploads, retries and conversation history.

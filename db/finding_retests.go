@@ -19,8 +19,8 @@ const FindingRetestAgentKey = "retester"
 // retestServiceRestartReason 은 재시작 복구(RecoverFindingRetests)가 미완 재검증을 봉인할 때 쓴다.
 // 작은따옴표 없는 상수라 SQL 리터럴 자리에 그대로 이어 붙여도 안전하다.
 const (
-	retestNoConclusionReason   = "에이전트가 재검증 결론을 저장하지 않았습니다. 대화를 확인한 뒤 다시 재검증해 주세요"
-	retestServiceRestartReason = "서비스가 재시작되어 재검증이 중단되었습니다. 다시 시작해 주세요"
+	retestNoConclusionReason   = "The agent did not save a retest conclusion. Check the conversation and retest again"
+	retestServiceRestartReason = "The service restarted and the retest was interrupted. Start it again"
 )
 
 var ErrRetestNotRunning = errors.New("This retest has ended or has not started yet; start a new retest from the finding details")

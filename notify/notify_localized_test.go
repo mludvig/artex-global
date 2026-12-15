@@ -26,6 +26,14 @@ func hasHangul(s string) bool {
 	return false
 }
 
+// assertEnglish 는 고정 문구가 영어(한자·한글 없음)임을 단언한다.
+func assertEnglish(t *testing.T, where, got string) {
+	t.Helper()
+	if hasHan(got) || hasHangul(got) {
+		t.Errorf("%s: expected English text, got %q", where, got)
+	}
+}
+
 // assertKorean 은 라벨이 한글을 포함하고 중국어 한자는 없음을 단언한다.
 func assertKorean(t *testing.T, where, got string) {
 	t.Helper()
@@ -92,7 +100,7 @@ func TestStatusLabelLocalized(t *testing.T) {
 // 한국어 자리표시자(이름 없는 취약점)인지 검사한다. 절대 빈 제목을 내보내지 않는다.
 func TestItemTitlePlaceholderLocalized(t *testing.T) {
 	got := Item{}.Title()
-	assertKorean(t, "Item{}.Title()", got)
+	assertEnglish(t, "Item{}.Title()", got)
 	// 이름이 있으면 그 이름을, 유형만 있으면 유형을 우선한다(대체 로직 미회귀 확인).
 	if n := (Item{Name: "로그인 SQLi"}).Title(); n != "로그인 SQLi" {
 		t.Errorf("이름 우선 로직이 깨졌습니다, 받은 값 %q", n)
@@ -114,7 +122,7 @@ func TestAssetLineLocalized(t *testing.T) {
 	if hasHan(got) {
 		t.Errorf("자산 나열에 중국어 한자가 남았습니다: %q", got)
 	}
-	if !strings.Contains(got, "등 5개") {
-		t.Errorf("전체 개수 5 를 '등 5개'로 표기해야 합니다, 받은 값 %q", got)
+	if !strings.Contains(got, "and more (5 total)") {
+		t.Errorf("전체 개수 5 를 'and more (5 total)'로 표기해야 합니다, 받은 값 %q", got)
 	}
 }

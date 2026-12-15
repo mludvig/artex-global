@@ -13,18 +13,18 @@ import (
 // display name may stay Chinese. Reverting any of these literals to Chinese fails here.
 func TestSkillZipErrorsLocalized(t *testing.T) {
 	// Message constants rendered with sample arguments.
-	assertKoreanError(t, "errSkillZipParse",
+	assertLocalizedError(t, "errSkillZipParse",
 		fmt.Errorf(errSkillZipParse, fmt.Errorf("boom")).Error())
-	assertKoreanError(t, "errSkillZipEncrypted",
+	assertLocalizedError(t, "errSkillZipEncrypted",
 		fmt.Sprintf(errSkillZipEncrypted, "demo/SKILL.md"))
-	assertKoreanError(t, "errSkillZipUnsupported",
+	assertLocalizedError(t, "errSkillZipUnsupported",
 		fmt.Sprintf(errSkillZipUnsupported, "LZMA", 14, "demo/SKILL.md"))
 
 	// A non-zip upload must reach the user as a Korean hint, not a raw stdlib error.
 	if _, err := newSkillZipReader([]byte("this is not a zip archive")); err == nil {
 		t.Fatal("비-zip 입력은 오류를 반환해야 합니다")
 	} else {
-		assertKoreanError(t, "newSkillZipReader", err.Error())
+		assertLocalizedError(t, "newSkillZipReader", err.Error())
 		if !strings.Contains(err.Error(), "압축 파일") {
 			t.Fatalf("parse error = %q, want '압축 파일' 안내", err.Error())
 		}
@@ -39,6 +39,6 @@ func TestSkillZipErrorsLocalized(t *testing.T) {
 			}
 		}
 	}
-	assertKoreanError(t, "zipMethodName(AES)", zipMethodName(zipMethodAES))
-	assertKoreanError(t, "zipMethodName(unknown)", zipMethodName(0xffff))
+	assertLocalizedError(t, "zipMethodName(AES)", zipMethodName(zipMethodAES))
+	assertLocalizedError(t, "zipMethodName(unknown)", zipMethodName(0xffff))
 }
