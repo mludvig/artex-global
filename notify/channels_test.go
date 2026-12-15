@@ -88,7 +88,7 @@ func TestDingTalkFallsBackToMarkdownForBatch(t *testing.T) {
 			t.Fatalf("汇总消息应发 markdown，得到 %v", body["msgtype"])
 		}
 		md, _ := body["markdown"].(map[string]any)
-		if !strings.Contains(md["text"].(string), "최근 30분간") {
+		if !strings.Contains(md["text"].(string), "Last 30 minutes") {
 			t.Errorf("汇总正文缺少时间窗: %v", md["text"])
 		}
 	})
@@ -414,8 +414,8 @@ func TestChannelValidateReportsMissingFields(t *testing.T) {
 		{KindTelegram, map[string]any{}, "Bot Token"},
 		{KindTelegram, map[string]any{"bot_token": "t"}, "Chat ID"},
 		{KindEmail, map[string]any{}, "SMTP"},
-		{KindEmail, map[string]any{"host": "h"}, "포트"},
-		{KindEmail, map[string]any{"host": "h", "port": 587, "from": "f"}, "수신자"},
+		{KindEmail, map[string]any{"host": "h"}, "port"},
+		{KindEmail, map[string]any{"host": "h", "port": 587, "from": "f"}, "recipient"},
 	}
 	for _, tc := range cases {
 		ch, ok := Get(tc.kind)

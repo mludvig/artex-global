@@ -25,9 +25,9 @@ function isSystemSeeded(agent: { key: string; builtin?: boolean }): boolean {
 // seedReporterAgent), DB 값이 시드 원문 그대로일 때만 번역한다. 사용자가 고친 값은 그대로 보여 준다.
 const EDITABLE_SEEDS: Record<string, { name: string; description: string }> = {
   reporter: {
-    name: "보고서 작성",
+    name: "Report Writing",
     description:
-      "취약점 상세 보고서 작성: 취약점을 발견하면 자동으로 트리거되어, 증거와 실행 과정을 조회한 뒤 Markdown 보고서를 작성해 해당 취약점에 기록합니다.",
+      "Writes a detailed vulnerability report: triggered automatically when a finding is recorded, it reviews the evidence and execution trace, then writes a Markdown report to that finding.",
   },
 };
 
