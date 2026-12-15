@@ -25,8 +25,8 @@ describe("useBuiltinLabels", () => {
   const labels = labelsOf(useBuiltinLabels);
 
   it("시드 원문이면 규칙 이름과 메모를 번역한다", () => {
-    expect(labels.ruleName("[内置] 磁盘格式化 mkfs")).toBe(ko.builtinRules.mkfs);
-    expect(labels.assetNote("[内置] 政府网站 (.gov)")).toBe(ko.builtinAssetNotes.govGlobal);
+    expect(labels.ruleName("[Built-in] Disk format mkfs")).toBe(ko.builtinRules.mkfs);
+    expect(labels.assetNote("[Built-in] Government website (.gov)")).toBe(ko.builtinAssetNotes.govGlobal);
   });
 
   it("사용자가 고친 값은 그대로 둔다", () => {
