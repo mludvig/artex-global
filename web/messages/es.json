@@ -2849,6 +2849,7 @@
     "live": "En vivo",
     "custom": "Personalizado",
     "emptyStart": "Inicie una conversación con «{agent}»",
+    "emptyStartDefaultAgent": "agente",
     "turnsTooltip": "Iteraciones del agente (número de llamadas al modelo)",
     "turnsCount": "{turns}×",
     "loadEarlierHint": "Desplácese hacia arriba para cargar mensajes anteriores…",

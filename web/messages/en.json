@@ -2849,6 +2849,7 @@
     "live": "Live",
     "custom": "Custom",
     "emptyStart": "Start a conversation with \"{agent}\"",
+    "emptyStartDefaultAgent": "Agent",
     "turnsTooltip": "Agent iterations (number of model calls)",
     "turnsCount": "{turns}×",
     "loadEarlierHint": "Scroll up to load earlier messages…",
