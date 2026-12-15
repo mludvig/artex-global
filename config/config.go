@@ -143,7 +143,7 @@ func isGoRunDir(dir string) bool {
 // The key must survive container recreation: a fresh key invalidates every
 // existing console session. It must also stay out of the data root, which is
 // agent-readable/writable, so deployments point this at a separate persisted
-// mount (compose uses /app/secrets).
+// mount (compose uses /app/secrets). See docs/adr/0002-jwt-key-directory.md.
 func KeyDir() string {
 	if v := strings.TrimSpace(os.Getenv("ARTEX_KEY_DIR")); v != "" {
 		return v
