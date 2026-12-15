@@ -502,6 +502,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.reseedWorkerPrompt()            // worker 提示词:加否定结论证据门槛(一次性)
 	s.seedReporterAgent()             // 预置「보고서 작성」agent + 工具绑定 + finding 触发器(一次性)
 	s.upgradeReporterTriggerMessage() // 老库补迁移:让 reporter 回传 evidence_version(一次性)
+	s.upgradeReporterTaskHeaderRef()  // 老库补迁移:reporter 提示词指向真实的任务头(一次性)
 	s.seedFindingTrafficTools()       // 增加可选证据参数及只读证据工具，保留用户配置
 	s.seedFindingWorkflowTools()
 	// 注：pentest 的默认工具绑定无需迁移——BuiltinToolSeeds 在全新初始化时就把
@@ -780,6 +781,37 @@ func (s *Server) upgradeReporterTriggerMessage() {
 		}
 		log.Printf("[reporter] upgraded trigger message to read and return evidence_version")
 	}
+}
+
+// upgradeReporterTaskHeaderRef fixes the stored reporter prompt that pointed at a
+// "Task: #<id>" line the trigger context never renders — the real header is
+// "[Task #<id> ...]". Only the exact seeded sentence is rewritten (any other edit
+// survives) and the result is appended as a new prompt version, so history is kept.
+func (s *Server) upgradeReporterTaskHeaderRef() {
+	const flag = "reporter_task_header_ref_v1"
+	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
+		return
+	}
+	defer func() { _ = s.m.pg.SetSetting(flag, "true") }() // 只尝试一次
+	a, err := s.m.pg.GetAgentByKey("reporter")
+	if err != nil || a == nil {
+		return
+	}
+	cur, err := s.m.pg.CurrentPrompt(a.ID)
+	if err != nil {
+		log.Printf("[reporter] read prompt: %v", err)
+		return
+	}
+	const legacy = `- The **task id** (task_id; see "Task: #<id>" in the context)`
+	const fixed = `- The **task id** (task_id; see the "[Task #<id> ...]" header in the context)`
+	if !strings.Contains(cur, legacy) {
+		return
+	}
+	if _, err := s.m.pg.SavePrompt(a.ID, strings.Replace(cur, legacy, fixed, 1), "corrected the task header reference", "system"); err != nil {
+		log.Printf("[reporter] fix task header reference: %v", err)
+		return
+	}
+	log.Printf("[reporter] corrected the task header reference in the stored prompt")
 }
 
 // reporterAgentName·reporterAgentDescription 은 시드되는 reporter 에이전트의 표시 전용
