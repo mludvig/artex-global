@@ -252,7 +252,7 @@ VALUES($1,$2,0,'quota_exhausted','balance exhausted',$3,$4,$3)`, task.ID, llmPro
 	if _, ok := stats["tokens"]; !ok {
 		t.Fatalf("archive token summary missing: %#v", stats)
 	}
-	assertArchiveGlobalStats(t, d, profileName, skillName, toolName, vulnclass)
+	assertArchiveGlobalStats(t, d, profileName, skillName, toolName, vulnclass, false)
 	if _, err := d.Exec(`DELETE FROM companies WHERE id=$1`, companyID); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ VALUES($1,$2,0,'quota_exhausted','balance exhausted',$3,$4,$3)`, task.ID, llmPro
 		t.Fatalf("LLM chain state/time mismatch: status=%s error=%q exhausted=%s created=%s",
 			restoredStatus, restoredError, restoredExhaustedAt, restoredCreatedAt)
 	}
-	assertArchiveGlobalStats(t, d, profileName, skillName, toolName, vulnclass)
+	assertArchiveGlobalStats(t, d, profileName, skillName, toolName, vulnclass, true)
 	if err := d.CompleteTaskArchiveRestore(archive.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +413,7 @@ func TestRecoverInterruptedArchiveRequiresManualRetry(t *testing.T) {
 	}
 }
 
-func assertArchiveGlobalStats(t *testing.T, d *DB, profileName, skillName, toolName, vulnclass string) {
+func assertArchiveGlobalStats(t *testing.T, d *DB, profileName, skillName, toolName, vulnclass string, wantFinding bool) {
 	t.Helper()
 	profiles, err := d.UsageByProfile()
 	if err != nil {
@@ -462,7 +462,10 @@ func assertArchiveGlobalStats(t *testing.T, d *DB, profileName, skillName, toolN
 			foundClass = true
 		}
 	}
-	if !foundClass {
-		t.Fatalf("archive finding class %q missing", vulnclass)
+	if foundClass != wantFinding {
+		if wantFinding {
+			t.Fatalf("restored finding class %q missing", vulnclass)
+		}
+		t.Fatalf("cold finding class %q still counted", vulnclass)
 	}
 }

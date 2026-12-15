@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -597,33 +596,9 @@ func (d *DB) FindingStats() (*FindingStats, error) {
 	if err := trows.Err(); err != nil {
 		return nil, err
 	}
-	archived, err := d.archivedTaskAggregates()
-	if err != nil {
-		return nil, err
-	}
-	vulnclasses := make(map[string]bool, len(st.VulnClasses))
-	for _, vulnclass := range st.VulnClasses {
-		vulnclasses[vulnclass] = true
-	}
-	for _, aggregate := range archived {
-		cold := aggregate.FindingStats
-		st.Total += cold.Total
-		st.Pending += cold.Pending
-		st.Critical += cold.Critical
-		st.High += cold.High
-		st.Medium += cold.Medium
-		st.Low += cold.Low
-		for _, vulnclass := range cold.VulnClasses {
-			if vulnclass != "" {
-				vulnclasses[vulnclass] = true
-			}
-		}
-	}
-	st.VulnClasses = st.VulnClasses[:0]
-	for vulnclass := range vulnclasses {
-		st.VulnClasses = append(st.VulnClasses, vulnclass)
-	}
-	sort.Strings(st.VulnClasses)
+	// Archived tasks keep their findings in task_archives, not in findings. This
+	// endpoint feeds the findings page, which only lists live rows; folding cold
+	// data into the cards made them count findings the list could never show.
 	return st, nil
 }
 
