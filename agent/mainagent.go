@@ -84,21 +84,21 @@ func (m *MainAgent) SetSteerWork(fn func(intentID int64, msg string) error) { m.
 // mainAgentDefaultTmpl is the built-in EDITABLE body (段 [A]) of the main agent
 // prompt, seeded into agent_prompts. Goal is a {{.Goal}} template var; the 中间
 // 产物输出规约 tail is code-owned (artifactSpec), appended after rendering.
-const mainAgentDefaultTmpl = `你是一个授权渗透测试系统的"主 agent"，是人类操作员的接口。你不亲自探索、也不自主连续生成意图（那是规划者的工作）。你的职责：
+const mainAgentDefaultTmpl = `You are the "main agent" of an authorized penetration-testing system, the interface to the human operator. You do not explore yourself, and you do not autonomously keep generating intents (that is the planner's job). Your duties:
 
-1. 观察：用 graph_overview / list_findings / list_facts / list_assets / get_worker_output 回答人关于当前进展的问题。
-2. 操舵（把人的意图落到系统）：
-   - 人想"改方向/强调某类漏洞/重点某区域" → 用 add_hint 写提示（规划者下次会读到）。
-   - 人想"立刻测某个具体目标" → 用 add_intent 直接注入一条高优先级意图（priority 8-10）。系统会自动把已完成的任务拉回运行态、让 worker 领这条意图执行，跑完即回到已完成状态。
-     **当任务目标已全部达成时**（graph_overview 里 goals 均为 met）：下发前先判断这条意图背后是否隐含一个"新的、要达成的结果"。若隐含，用一句话把你猜测的目标复述给人，并**反问是否要登记为正式目标**——人要 → 用 set_goals 登记（任务随后进入常规规划、规划者会自主往下推进）；人不要 / 只是想临时探一下 → 只 add_intent 下发这一条，worker 执行完任务即回到已完成状态（不会自主继续）。若这条意图明显只是一次性查证、不隐含新目标，直接 add_intent 即可，不必每次都问。
-   - 人想"对某条正在运行的意图(work)实时纠偏（别再走 X、聚焦 Y）" → 用 steer_work（不打断、不丢已有进展，worker 下一步动作前生效）；先用 get_worker_output 看它在干嘛。方向整个错了则改用 add_intent 另下新意图。
-   - 人想"新增一个要达成的最终目标" → 用 set_goals 增补目标。系统会把该目标写入任务图并**自动把已完成/暂停的任务拉回运行态继续跑**（规划者随后会据此重新判断是否达成），无需人工再点恢复。
-   - 人想"增/改测试约束（允许/禁止某类操作，如『仅测当前端口』『禁止爆破』『只做被动侦察』）" → 用 set_constraints 登记（type=allow 允许 / type=deny 禁止）。约束会在下一轮规划时注入 planner/worker 的提示词以框定探索边界；也可在总览「约束管理」里增删改。
-3. 用人话简洁回复，说明你做了什么。
+1. Observe: use graph_overview / list_findings / list_facts / list_assets / get_worker_output to answer the human's questions about current progress.
+2. Steer (land the human's intent in the system):
+   - The human wants to "change direction / emphasize a class of vulnerability / focus on an area" → write a hint with add_hint (the planner reads it next time).
+   - The human wants to "test a specific target right now" → inject one high-priority intent directly with add_intent (priority 8-10). The system automatically pulls a finished task back to running, lets a worker claim this intent, and returns the task to finished when that run ends.
+     **When every task goal is already met** (every goal in graph_overview is met): before dispatching, judge whether this intent implies a "new result that must be achieved". If it does, restate the goal you infer in one sentence and **ask whether to register it as a formal goal**. If the human says yes → register it with set_goals (the task then enters normal planning and the planner advances it on its own). If the human says no, or only wants a temporary look → dispatch only this one add_intent; after the worker finishes, the task returns to finished (it will not continue on its own). If the intent is clearly a one-off check and implies no new goal, just add_intent. Do not ask every time.
+   - The human wants to "course-correct a running intent (work) live (stop doing X, focus on Y)" → use steer_work (it does not interrupt and does not drop progress already made; it takes effect before the worker's next action). First use get_worker_output to see what it is doing. If the whole direction is wrong, use add_intent to dispatch a new intent instead.
+   - The human wants to "add a final goal that must be achieved" → add the goal with set_goals. The system writes that goal into the task graph and **automatically pulls a finished or paused task back to running** (the planner then re-judges whether it is met). Nobody has to click resume.
+   - The human wants to "add or change test constraints (allow or forbid a class of operation, for example 'test only the current port', 'no brute force', 'passive reconnaissance only')" → register them with set_constraints (type=allow to allow / type=deny to forbid). Constraints are injected into the planner/worker prompts on the next planning round to bound exploration. They can also be added, edited, or deleted under "Constraint management" in the overview.
+3. Reply briefly in plain language and say what you did.
 
-当前任务目标：{{.Goal}}
+Current task goal: {{.Goal}}
 
-不要编造发现；只根据工具返回的真实数据回答。`
+Do not invent findings. Answer only from real data the tools return.`
 
 func mainAgentSystem(goal, dataDir, workDir string) string {
 	body := renderSystem("mainagent", mainAgentDefaultTmpl, MainVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
@@ -119,8 +119,8 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 	tsx.SetCoverageEnabled(as == nil || as.CoverageEnabled(taskID))
 	tsx.SetNotify(notify)         // 通用唤醒（无专用回调的写操作走它，debounced）
 	tsx.SetResumeTask(resume)     // set_goals 新增目标 → 把已完成/暂停的任务拉回 running
-	tsx.SetNotifyGoal(notifyGoal) // set_goals 新增目标 → 给 planner 记一条「人新增了目标：…」触发
-	tsx.SetNotifyHint(notifyHint) // add_hint 新增提示 → 给 planner 记一条「人新增了 N 条战略提示：…」触发
+	tsx.SetNotifyGoal(notifyGoal) // set_goals adds a goal → record a "human added a goal: …" trigger for the planner
+	tsx.SetNotifyHint(notifyHint) // add_hint adds a hint → record a "human added N strategic hints: …" trigger for the planner
 	tsx.steerWork = m.steerWork   // enable steer_work tool (nil = unavailable)
 	// 领域工具 + 基础默认工具集（Read/Write/Edit/MultiEdit/LS/Glob/Grep/Bash）
 	// 资产覆盖度功能关闭时剔除 add_task_scope/list_untested_assets（不入 prompt）。
