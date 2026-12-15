@@ -455,7 +455,9 @@ func (s *Server) loadLLMConfig() (agent.Config, bool) {
 }
 
 // saveLLMConfig persists the LLM config as the active "default" profile in PG.
-func (s *Server) saveLLMConfig(cfg agent.Config) error {
+// persistKey is the key typed by the user ("" = keep/reuse whatever is stored);
+// the env-resolved key in cfg is never written back to the database.
+func (s *Server) saveLLMConfig(cfg agent.Config, persistKey string) error {
 	// cfg.Provider() already returns one of the three valid format strings
 	// (anthropic / openai / openai-responses), matching the DB CHECK constraint.
 	format := cfg.Provider()
@@ -483,7 +485,7 @@ func (s *Server) saveLLMConfig(cfg agent.Config) error {
 	}
 	newID, err := s.m.pg.SaveProfile(&db.LLMProfile{
 		ID: id, Name: "default", Format: format, Model: cfg.Model, BaseURL: cfg.BaseURL, Proxy: cfg.Proxy,
-		APIKey: cfg.APIKey, RatePerSecond: cfg.RatePerSecond, RatePerMinute: cfg.RatePerMinute,
+		APIKey: persistKey, RatePerSecond: cfg.RatePerSecond, RatePerMinute: cfg.RatePerMinute,
 		ContextWindowK: cfg.ContextWindowK, ThinkingType: cfg.ThinkingType, ReasoningEffort: cfg.ReasoningEffort, IsDefault: true,
 		Priority: priority, PoolExclude: poolExclude, Streaming: streaming,
 		MaxTokens: maxTokens, MaxTokensField: maxTokensField, SessionHeaderKey: sessionHeaderKey,
@@ -600,8 +602,8 @@ func (s *Server) applyLLM(cfg agent.Config) error {
 	return nil
 }
 
-// loadProfileConfig builds an agent.Config from a specific profile id (with its key).
-// ok=false when the profile is missing or has no api key.
+// loadProfileConfig builds an agent.Config from a specific profile id. An empty
+// stored key falls back to the format's .env key; ok=false only when neither exists.
 func (s *Server) loadProfileConfig(id int64) (agent.Config, bool) {
 	p, err := s.m.pg.ProfileByID(id)
 	if err != nil || p == nil {
@@ -1457,7 +1459,7 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "provider init failed: "+err.Error())
 		return
 	}
-	if err := s.saveLLMConfig(cfg); err != nil {
+	if err := s.saveLLMConfig(cfg, req.APIKey); err != nil {
 		writeErr(w, 500, "persist provider failed: "+err.Error())
 		return
 	}
@@ -1492,7 +1494,27 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	cfg := agent.ConfigFrom(req.Provider, req.Model, req.BaseURL, req.APIKey, req.Proxy)
+	// Resolve the key before building the config: ConfigFrom fills an empty key
+	// from the environment, so a stored profile key would never win afterwards.
+	// Precedence: form input > profile stored key > active config > .env.
+	apiKey := strings.TrimSpace(req.APIKey)
+	sessionHeaderKey := req.SessionHeaderKey
+	if req.ProfileID != nil && (apiKey == "" || sessionHeaderKey == "") {
+		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
+			if apiKey == "" {
+				apiKey = p.APIKey
+			}
+			if sessionHeaderKey == "" {
+				sessionHeaderKey = p.SessionHeaderKey
+			}
+		}
+	}
+	if apiKey == "" {
+		s.cfgMu.Lock()
+		apiKey = s.llmCfg.APIKey
+		s.cfgMu.Unlock()
+	}
+	cfg := agent.ConfigFrom(req.Provider, req.Model, req.BaseURL, apiKey, req.Proxy)
 	// mirror production: send the SAME thinking params so a provider that rejects the
 	// reasoning_effort/thinking field fails the test too (no false "test ok, run 400").
 	cfg.ThinkingType = req.ThinkingType
@@ -1505,25 +1527,7 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	// 自定义会话头名照该配置来：非空则测试请求也发这个头(值为一次性随机 session id，
 	// 见 TestConnection)。opencode zen 等强制要求 x-opencode-session 的端点，缺了它
 	// 直接 400，必须在测试路径上也带上，否则"对话通、测试 400"。
-	cfg.SessionHeaderKey = req.SessionHeaderKey
-	// API Key 解析优先级：表单输入 > 指定 profile 存的 key > 全局配置的 key。
-	// 已存 profile 的 key 不回传浏览器，所以测试已存配置时表单为空，需从 DB 取。
-	// 会话头名同理：表单未带时用已存 profile 的值兜底。
-	if req.ProfileID != nil && (cfg.APIKey == "" || cfg.SessionHeaderKey == "") {
-		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
-			if cfg.APIKey == "" {
-				cfg.APIKey = p.APIKey
-			}
-			if cfg.SessionHeaderKey == "" {
-				cfg.SessionHeaderKey = p.SessionHeaderKey
-			}
-		}
-	}
-	if cfg.APIKey == "" {
-		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey
-		s.cfgMu.Unlock()
-	}
+	cfg.SessionHeaderKey = sessionHeaderKey
 	if cfg.APIKey == "" {
 		writeJSON(w, 200, map[string]any{"ok": false, "error": trMsg(errLLMTestNoAPIKey)})
 		return

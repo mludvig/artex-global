@@ -3278,12 +3278,13 @@
       "priority": "優先度 {priority}",
       "active": "有効",
       "activate": "有効に設定",
-      "deleteAria": "設定を削除"
+      "deleteAria": "設定を削除",
+      "envKey": "{env}"
     },
     "health": {
       "noKey": {
         "label": "Key 未設定",
-        "hint": "API Key が空のため呼び出せません"
+        "hint": "No key stored and {env} is not set in .env"
       },
       "tripped": "サーキット遮断中",
       "trippedCooldown": "サーキット遮断中 · {cooldown}",
@@ -3363,7 +3364,12 @@
         "hint": "ヘッダー名を入力すると、毎回のリクエストにこの HTTP ヘッダーが付与され、ヘッダーの値は<b>現在のセッションの session id</b> に自動設定されます (chat セッションは conv-12、worker は exp3-worker-i87 など)。session-id ヘッダーでプロンプトキャッシュ / スティッキールーティングを行うゲートウェイ向けです。同じセッションは複数ターンにわたって安定しており、異なるセッション同士は互いに異なります。空にすると送信しません。"
       },
       "apiKey": {
-        "placeholderSet": "設定済み ({hint})、空にするとそのまま維持"
+        "placeholderSet": "設定済み ({hint})、空にするとそのまま維持",
+        "hint": "Leave empty to use {env} from .env. Type a key to store it with this profile.",
+        "placeholderEnv": "Optional — uses {env} from .env",
+        "useEnv": "Use .env key",
+        "willUseEnv": "Will use {env} from .env",
+        "hintSet": "A key is stored ({hint}). Leave empty to keep it, or use the button to fall back to {env}."
       },
       "rps": "秒あたりのレート制限",
       "rpm": "分あたりのレート制限",

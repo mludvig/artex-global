@@ -1037,6 +1037,9 @@ export interface LLMProfile {
   proxy?: string;
   model: string;
   api_key_hint?: string;
+  // 是否已有可用 key（profile 存了 key，或 .env 里有该格式对应的变量）。
+  // false 才显示 "No key"；空 hint 现在通常表示走 .env，不再等于没 key。
+  key_set?: boolean;
   rate_per_second: number;
   rate_per_minute: number;
   context_window_k?: number;

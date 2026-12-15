@@ -191,6 +191,18 @@ func FromEnv() (Config, bool) {
 	return c, true
 }
 
+// APIKeyFromEnv returns the API key the given provider format reads from the
+// process environment. Profiles with no stored key fall back to this, so the
+// secret can live in .env instead of the database.
+func APIKeyFromEnv(provider string) string {
+	switch strings.TrimSpace(provider) {
+	case "openai", "openai-responses":
+		return strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+	default:
+		return strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
+	}
+}
+
 // ConfigFrom builds a Config from UI-provided strings (provider defaults to
 // anthropic; model defaults per provider). Inputs are trimmed and the base URL
 // is normalized to the API base the provider expects (the provider appends the
@@ -225,6 +237,9 @@ func ConfigFrom(provider, model, baseURL, apiKey, proxy string) Config {
 		if c.Model == "" {
 			c.Model = "claude-opus-4-8"
 		}
+	}
+	if c.APIKey == "" {
+		c.APIKey = APIKeyFromEnv(provider)
 	}
 	return c
 }

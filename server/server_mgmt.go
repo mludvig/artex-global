@@ -1869,8 +1869,9 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	// would get wrong — legacy/partial clients that never send it stay streaming.
 	var body struct {
 		db.LLMProfile
-		APIKey    string `json:"api_key"`
-		Streaming *bool  `json:"streaming"`
+		APIKey      string `json:"api_key"`
+		ClearAPIKey bool   `json:"clear_api_key"`
+		Streaming   *bool  `json:"streaming"`
 		// CopyAPIKeyFrom lets a duplicated profile reuse the source profile's stored
 		// key, which the UI never sees. Only honoured on create with a blank api_key.
 		CopyAPIKeyFrom *int64 `json:"copy_api_key_from"`
@@ -1881,13 +1882,17 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
-	if p.ID == 0 && p.APIKey == "" && body.CopyAPIKeyFrom != nil {
+	if p.ID == 0 && p.APIKey == "" && !body.ClearAPIKey && body.CopyAPIKeyFrom != nil {
 		src, err := pg.ProfileByID(*body.CopyAPIKeyFrom)
 		if err != nil || src == nil {
 			writeErr(w, 400, fmt.Sprintf(trMsg(errLLMProfileNotFound), *body.CopyAPIKeyFrom))
 			return
 		}
 		p.APIKey = src.APIKey
+	}
+	if body.ClearAPIKey {
+		p.APIKey = ""
+		p.APIKeyHint = ""
 	}
 	p.Streaming = body.Streaming == nil || *body.Streaming
 	// 输出上限:负数无意义,归零(= 不发送该字段)。字段名开关只有 Chat Completions
@@ -1899,7 +1904,13 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	if p.Format != "openai" || p.MaxTokensField != llm.MaxTokensFieldCompletion {
 		p.MaxTokensField = ""
 	}
-	id, err := pg.SaveProfile(&p)
+	var id int64
+	var err error
+	if body.ClearAPIKey {
+		id, err = pg.SaveProfileClearKey(&p)
+	} else {
+		id, err = pg.SaveProfile(&p)
+	}
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -2075,6 +2086,14 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
 			apiKey = p.APIKey
 		}
+	}
+	if apiKey == "" {
+		s.cfgMu.Lock()
+		apiKey = s.llmCfg.APIKey
+		s.cfgMu.Unlock()
+	}
+	if apiKey == "" {
+		apiKey = agent.APIKeyFromEnv(req.Provider)
 	}
 	if apiKey == "" {
 		writeJSON(w, 200, map[string]any{"ok": false, "error": errMgmtNoAPIKey})

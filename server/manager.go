@@ -604,7 +604,11 @@ func (m *Manager) deepSeekSearchCreds() (baseURL, apiKey, model string) {
 	if err != nil || p == nil {
 		return "", "", ""
 	}
-	return p.BaseURL, p.APIKey, p.Model
+	key := p.APIKey
+	if key == "" {
+		key = agent.APIKeyFromEnv(p.Format)
+	}
+	return p.BaseURL, key, p.Model
 }
 
 // SetWebSearch persists and applies the web-search settings. braveKey, tavilyKey, and

@@ -3278,12 +3278,13 @@
       "priority": "Priority {priority}",
       "active": "Active",
       "activate": "Set active",
-      "deleteAria": "Delete profile"
+      "deleteAria": "Delete profile",
+      "envKey": "{env}"
     },
     "health": {
       "noKey": {
         "label": "No key",
-        "hint": "API Key is empty, so calls can't be made"
+        "hint": "No key stored and {env} is not set in .env"
       },
       "tripped": "Circuit tripped",
       "trippedCooldown": "Circuit tripped · {cooldown}",
@@ -3363,7 +3364,12 @@
         "hint": "Fill in a header name and this HTTP header is sent on every request, with its value automatically set to the <b>current session's session id</b> (conv-12 for chat sessions, exp3-worker-i87 for workers, etc.). It's for gateways that use a session-id header for prompt caching / sticky routing. The same session stays stable across turns, and different sessions differ from one another. Not sent if empty."
       },
       "apiKey": {
-        "placeholderSet": "Set ({hint}); leave empty to keep it"
+        "placeholderSet": "Set ({hint}); leave empty to keep it",
+        "hint": "Leave empty to use {env} from .env. Type a key to store it with this profile.",
+        "placeholderEnv": "Optional — uses {env} from .env",
+        "useEnv": "Use .env key",
+        "willUseEnv": "Will use {env} from .env",
+        "hintSet": "A key is stored ({hint}). Leave empty to keep it, or use the button to fall back to {env}."
       },
       "rps": "Rate limit per second",
       "rpm": "Rate limit per minute",

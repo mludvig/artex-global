@@ -272,6 +272,7 @@ function ProfileSheet({
   const [baseUrl, setBaseUrl] = React.useState("");
   const [proxy, setProxy] = React.useState("");
   const [apiKey, setApiKey] = React.useState("");
+  const [clearKey, setClearKey] = React.useState(false);
   const [keyHint, setKeyHint] = React.useState("");
   const [rps, setRps] = React.useState("0");
   const [rpm, setRpm] = React.useState("0");
@@ -332,6 +333,7 @@ function ProfileSheet({
     setSessionHeaderKey(profile?.session_header_key ?? "");
     setRetry(profile?.retry ?? ZERO_OVERRIDE);
     setApiKey("");
+    setClearKey(false);
     setKeyHint(profile?.api_key_hint ?? "");
     setModels([]);
     setModelsOpen(false);
@@ -340,6 +342,8 @@ function ProfileSheet({
   // Test / load-models fall back to this profile's stored key when the key field is
   // blank; for a duplicate that is the source profile's key.
   const profileId = profile ? Number(profile.id) : undefined;
+  // Runtime key fallback for this format: used when no key is stored.
+  const envKeyName = format === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
 
   async function loadModels() {
     if (loadingModels) return;
@@ -402,13 +406,14 @@ function ProfileSheet({
     try {
       const { id } = await api.saveLLMProfile({
         ...(profile && !isNew ? { id: Number(profile.id) } : {}),
-        ...(isDuplicate && !apiKey ? { copy_api_key_from: Number(profile.id) } : {}),
+        ...(isDuplicate && !apiKey && !clearKey ? { copy_api_key_from: Number(profile.id) } : {}),
+        ...(clearKey ? { clear_api_key: true } : {}),
         name: name.trim(),
         format,
         model: model.trim(),
         base_url: baseUrl.trim(),
         proxy: proxy.trim(),
-        api_key: apiKey,
+        api_key: clearKey ? "" : apiKey,
         rate_per_second: Number(rps) || 0,
         rate_per_minute: Number(rpm) || 0,
         context_window_k: Number(cw) || 0,
@@ -572,10 +577,29 @@ function ProfileSheet({
             <Input
               id="p-api-key"
               type="password"
-              placeholder={keyHint ? t("profile.apiKey.placeholderSet", { hint: keyHint }) : "sk-…"}
+              placeholder={
+                keyHint && !clearKey
+                  ? t("profile.apiKey.placeholderSet", { hint: keyHint })
+                  : t("profile.apiKey.placeholderEnv", { env: envKeyName })
+              }
               value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
+              onChange={(e) => {
+                setApiKey(e.target.value);
+                if (clearKey) setClearKey(false);
+              }}
             />
+            <p className="text-muted-foreground text-xs">
+              {clearKey
+                ? t("profile.apiKey.willUseEnv", { env: envKeyName })
+                : keyHint
+                  ? t("profile.apiKey.hintSet", { hint: keyHint, env: envKeyName })
+                  : t("profile.apiKey.hint", { env: envKeyName })}
+            </p>
+            {keyHint && !clearKey && (
+              <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setClearKey(true)}>
+                {t("profile.apiKey.useEnv", { env: envKeyName })}
+              </Button>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
@@ -749,11 +773,11 @@ export default function LLMPage() {
   // 一个配置在卡片上显示的「是否正常」。没填 Key 的配置根本发不出请求，比熔断更该先说。
   const healthOf = React.useCallback(
     (p: LLMProfile, m?: LLMPoolMember): Health => {
-      if (!p.api_key_hint) {
+      if (!p.key_set) {
         return {
           label: t("health.noKey.label"),
           cls: "border-muted-foreground/40 text-muted-foreground",
-          hint: t("health.noKey.hint"),
+          hint: t("health.noKey.hint", { env: p.format === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY" }),
         };
       }
       if (m?.state === "tripped") {
@@ -905,7 +929,15 @@ export default function LLMPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-x-3 gap-y-0.5 pl-6 text-muted-foreground text-xs">
-                      {p.api_key_hint && <span>{p.api_key_hint}</span>}
+                      {p.api_key_hint ? (
+                        <span>{p.api_key_hint}</span>
+                      ) : p.key_set ? (
+                        <span>
+                          {t("card.envKey", {
+                            env: p.format === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY",
+                          })}
+                        </span>
+                      ) : null}
                       <span>
                         {p.rate_per_second}/s · {p.rate_per_minute}/min
                       </span>
